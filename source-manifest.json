@@ -1,0 +1,960 @@
+{
+  "versionCode": 27,
+  "versionName": "0.14.0-instant-research19-raw-m9",
+  "runtimeApk": {
+    "url": "https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v0.14.0-instant-code27/JCam-RAW-OffLineM9.apk",
+    "bytes": 365716949,
+    "sha256": "778a1c839f75b7916ea0d4f3a0f4ba9652c426e85ff4d72f021293850927787e"
+  },
+  "release": "https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-instant-code27",
+  "offlinem9Commit": "89bb0617cddd2b5c4f54cdae9948f8f65cb8790c",
+  "applicationSources": {
+    "app/src/com/prismraw/camera/CameraCatalog.java": "3178905a2a4ccecb16eb73aa495745fc4df3ffde1088ad7da54923c006c416c0",
+    "app/src/com/prismraw/camera/CameraEngine.java": "fa35f116525a88ca169f495f76b1d269ed1f086a12c3fc369e4edf6cf61cfd9b",
+    "app/src/com/prismraw/camera/CaptureStyles.java": "b4c376ac4b92f0c305937202bc5b0817b94a0d8033b408e955e725557aec55ae",
+    "app/src/com/prismraw/camera/CloudAccount.java": "4c68da8a0be9a276b4c909058505f8b632b3203549cb0171a422170f9552da45",
+    "app/src/com/prismraw/camera/CloudActivity.java": "b3a4e8b7c6ac675c3fdc504103ef191b3daa14182abae77a6d89eeacda946bf3",
+    "app/src/com/prismraw/camera/CloudDngBridge.java": "216a149e9f54a48d3b9a490845c5a0046e5cfcb396fba0cb1c5bec4863c6f553",
+    "app/src/com/prismraw/camera/CloudLoginActivity.java": "c252acb5d2ce9d50c9934432c7070ab014e17f50d059858cf994844dccb2fe31",
+    "app/src/com/prismraw/camera/CloudPack.java": "3edee30b1f8ea07d94e8af316d8296fe20e13a5668ae78ac1d4ecec9f3915507",
+    "app/src/com/prismraw/camera/CloudService.java": "54e78e0f1a0df162fadbfdadbc748c2ffd62e149ed142c645ce3dadbe8f048ea",
+    "app/src/com/prismraw/camera/CloudTransport.java": "8a03b529b74c815daea8ef8574b2a5df12462ea9ab67d280556b5f422c6f2627",
+    "app/src/com/prismraw/camera/ColorActivity.java": "51327e79d5159fd3bd2c4923d91b43e846b0e0c2adb09a3eaafcd9a01d1fa69a",
+    "app/src/com/prismraw/camera/ColorDng.java": "bcae99b0ce49e6b0a08fb150908eace395bdadcb6c66a64cbfae6dd63f683092",
+    "app/src/com/prismraw/camera/ColorMath.java": "503719f7aa975b51cf90ce640dc1692c10cb02514862edd93831bf2dfb02ef44",
+    "app/src/com/prismraw/camera/DevelopQueue.java": "add98d09c0b2917ca542b70fe3f234906b01fc9679c197621adc78babb7cc89d",
+    "app/src/com/prismraw/camera/DngColor.java": "e2d9f0874ce412aa6a3dc7e7f083f49d5a4089a8a8d67ffc2c510544dbbd32ed",
+    "app/src/com/prismraw/camera/EditorActivity.java": "397198667efe890af3917f36953190866c966e52b62bd63dd6cb501377f446b0",
+    "app/src/com/prismraw/camera/EditRecipe.java": "f382d6694f9bda6a9483df2f026772a49b9dbeccf47a1274273ff5f70be61dfa",
+    "app/src/com/prismraw/camera/FilmEngine.java": "6bb7d03638c548c1b86fc12e1a4914a8cf6cf9b9ed4bdf4d1c5b350ef021a600",
+    "app/src/com/prismraw/camera/FilmPreview.java": "789454c33409079252c3611b5c72e7a63a067693d83e9262bafb9c3439003263",
+    "app/src/com/prismraw/camera/FilmStocks.java": "9c4fd2d32426271ef93328fcf1fe14f687849e2189e4a99c4785c812dd0a8390",
+    "app/src/com/prismraw/camera/FilterLibraryActivity.java": "4af8aa03ba0c4b5bbce0d64ad4966621b813be055774295470270e868409b3e3",
+    "app/src/com/prismraw/camera/GalleryActivity.java": "4f09e55c6769f1442ddb4c7c90a3cee9b0dff261d883244bcaa3f3215c89ed11",
+    "app/src/com/prismraw/camera/GalleryGlyph.java": "41c92d8637a1ea1ceaadf2c4768511d444216eb726ab77e3fc479932a8417960",
+    "app/src/com/prismraw/camera/GalleryImages.java": "7ddc0af90e8c52fa2c8163d32bd1d6f7b43c6e50fa3f6c72798bae4bab9a91e6",
+    "app/src/com/prismraw/camera/GalleryPacking.java": "c0c2c151b5988e8b8c4922087808af7ea94f35a67f81d484d348b2a20a9f17eb",
+    "app/src/com/prismraw/camera/GalleryStore.java": "4e9be9ea1a11747bb9464a7a1896a7fdbc95a5d91e5dbed74b501e96255411d2",
+    "app/src/com/prismraw/camera/GalleryThumbnails.java": "9d4e53a57b48bdd175122343305f8456a714b31140feb6ca6bd6263ef7fb0449",
+    "app/src/com/prismraw/camera/GalleryViewerActivity.java": "08e257c1368bdd09e4c5c023cbfbf46ec2cc6507a5133f3cbceb1d7b56e60dc1",
+    "app/src/com/prismraw/camera/HdrJob.java": "94d0ea3f1f003274f5e0127d9fe180ae970fe6c7d8d06f59e57c21ad85501666",
+    "app/src/com/prismraw/camera/HdrRenderService.java": "93ed646fe11e92526beb77311c097245649f0ff7c419a617dd91811411c67ef0",
+    "app/src/com/prismraw/camera/HighBitPreview.java": "486d6ef9850fd85ba2e9c9812fe5a02fa0410b14c39486fa40dfb8ad707c907e",
+    "app/src/com/prismraw/camera/InstantActivity.java": "f53f98604b32cb5695832d1414632eea79759a1784f6deccf7e09293c654a816",
+    "app/src/com/prismraw/camera/InstantAppRuntime.java": "f53c8b5b7c19957f84fbbf8e3df3ceabcca5d6112da46e72f8da2f510dbee5e5",
+    "app/src/com/prismraw/camera/InstantBackend.java": "e3319e162e0f2001000e169e2ac2fdebfeb12c8cf285590505adef843d12266a",
+    "app/src/com/prismraw/camera/InstantCpuRuntime.java": "7ec621c5c3099bb9ef7152a38d23cb03f9a9f710db0ef3dd520f91525a6f6d4a",
+    "app/src/com/prismraw/camera/InstantExposurePreview.java": "536b831dad614ffef38d8e80a06dc1dd73a82060dcbade9157ddb818e37aa7f5",
+    "app/src/com/prismraw/camera/InstantGpuRuntime.java": "789cdc870dd39a509e592f43a1936f2427c11466fe8bf24ada58b16d5b174a4c",
+    "app/src/com/prismraw/camera/InstantM9.java": "3064ae7f0e8f4ccb6c37b8741ed8a6d66779f0fb47d731406cb48e9f5ffab3aa",
+    "app/src/com/prismraw/camera/InstantNpuRuntime.java": "27a0e8a63105b3924987c25f7cdc85cc64f53b74545a21bb531bcc0fdc760813",
+    "app/src/com/prismraw/camera/InstantPerformance.java": "f589be1c87b53feafc222495e2c915c93ce2e1ea21c2f067aae0649d5bd867c4",
+    "app/src/com/prismraw/camera/InstantPreview.java": "1de03852766405742880b909af9ced3782811a26f511d0518de727b97ee4a880",
+    "app/src/com/prismraw/camera/InstantService.java": "73f8c2e211cb0de879e3ef82ce99cbdc3c5a1d8e4698b5d31569a1a562ffb07b",
+    "app/src/com/prismraw/camera/InstantWhiteBalance.java": "ce9b843c86cb3ea2da2b519f07b144666b0b430e91e18be3a953e096a299e0fb",
+    "app/src/com/prismraw/camera/JCamApplication.java": "5fa093c343baef34c62531a9b8f04d75d49e02c8328ee0a3177801a4daf50187",
+    "app/src/com/prismraw/camera/JpegProfile.java": "c9401ce08939fc4c1c667f463f72892d8c150b2876cc68f4beb5f7ed2a56103a",
+    "app/src/com/prismraw/camera/JtlCanvas.java": "0440385849e50020be261e2a60eb61f0147c1349b09d8b0c7b9814775fded04c",
+    "app/src/com/prismraw/camera/JtlCurve.java": "63277367a73488b6cb380b38b187d77db1ccec62c18d9f500b728e4b51034a29",
+    "app/src/com/prismraw/camera/JtlWorker.java": "3f89e6e754c24dae873f0d1a39f659f935b3cffc82593e854a073be191eabf06",
+    "app/src/com/prismraw/camera/LaunchPolicy.java": "11b16cff334aa8ffd201b2ec0114a1aa1f84dc6ada4e6e17cafe8ce6d98b2d8f",
+    "app/src/com/prismraw/camera/MainActivity.java": "68bb0cf6a9848d15d345874dbf03b741a5b81cde56c5471835fb9b076f221d97",
+    "app/src/com/prismraw/camera/NativeRaw.java": "2e0fbef1dafb22f9f6bbfe14f5c85bd765d1c856ae684a4d25b564fb9125add3",
+    "app/src/com/prismraw/camera/PhotoLibrary.java": "c80fc9e3f4736d5bb6473eaa23a58732d8b7b913cce9b965744420446de1ba9a",
+    "app/src/com/prismraw/camera/PortableNpuNative.java": "858286b2e65192b3e9b9ac9f9ab9a5f7abddd286123bc5ac44b79b8a7523c7c6",
+    "app/src/com/prismraw/camera/RawDecoder.java": "ca408e8352866e6d1c65d79bcd512d3b221bbfd10ba2e05f61e1f3d0da34f218",
+    "app/src/com/prismraw/camera/RawRenderPipeline.java": "91d59c705b80e18eac44b693c0d38a45e84a067b6d1509d1ec00f79e5d5eefc5",
+    "app/src/com/prismraw/camera/RawStore.java": "1fb7e4ad87248fa5af9a773c422e556364b789a679fe7d57527b97efecfe7284",
+    "app/src/com/prismraw/camera/RenderPipeline.java": "a696290a09b08f373c4a9d6dcf4aa2e0a834f26ca21f101bea6cb61228d09c8e",
+    "app/src/com/prismraw/camera/SpectralColor.java": "822f022451086db2ac2a2c4a8711510a3724a4698d61b6a268fc9c13e0c24677",
+    "app/src/com/prismraw/camera/SupportPanel.java": "52663cf1a9877e03dba1a8a5fca141a8c2b221c6af8643ff45477d934c04427b",
+    "app/src/com/prismraw/camera/ToneCurve.java": "3aa3f17efb20b9aca02fea47dd58b078ad0dbf26c8234eb594b9c811e7d17447",
+    "app/src/com/prismraw/camera/ToneEditor.java": "ef754ca3a0099863872cb810f8cf9d9c900a12fdadaa8fbe92ac7120a8365939",
+    "app/src/com/prismraw/camera/Ui.java": "90de47acdddbb87e30dd62252eef6ee841772bcd30c1276cda3d66dc13dd887b",
+    "app/src/com/prismraw/camera/WorkspaceActivity.java": "3ca9381b7330468bf5eb63978a8d88045ed0a6ce1d1095e22a8c00bca82d7a3a",
+    "app/src/org/local/leicainstant/GpuInstant.java": "be03ca32c23e668bd8bf9f34b9e8482b831f12229eea495f8610d4c926735e5e",
+    "app/src/org/local/leicainstant/Instant.java": "e063c92e8d0f6d296d5a2e0e422069a3f0807592534cbfcdcb1527d8891e2499",
+    "app/src/org/local/leicainstant/Lanczos.java": "8605866ee5d5519e40b58ce8e93313dbc6e0220e8d2dc4b3fee2fb2c9101158f",
+    "app/src/org/local/leicainstant/NpuInstant.java": "63c31eedce26700c02c899d9369b08988d982af7f0461288781b4be94784816f",
+    "app/src/org/local/leicainstant/PortableInstant.java": "497f46ff840504fd3007aa21b78e3e5654ba0b378c9260fa56bf9dd054c9ee7c",
+    "app/res/drawable/jcam_icon.xml": "c222773c0c93638b7166ce68da1e2d02beab1225b8b27ab867205e84814104cc",
+    "app/res/drawable/prism_icon.xml": "24a3a99883338d90c2c78329c49aee406311dffa30ff5d69541a50863a561ae1",
+    "app/res/drawable/toleica_mark.xml": "df875ed5c95988f4849988be3162d6762e690667b2f49a488e7f38f326c80597",
+    "app/res/values/styles.xml": "0d28782e7d151869e79833b812c68c9df8f6fdfcaeb60171e87f0ab8535d8d74"
+  },
+  "runtimeEntries": {
+    "assets/bayer-grbg.onnx": {
+      "bytes": 2253426,
+      "sha256": "44334171647576e43776341da081d368e0518ee781581a6ce43613f84373a280"
+    },
+    "assets/bayer.bin": {
+      "bytes": 2243624,
+      "sha256": "5947489aec0170618a29926aa0e4e8b4bdf1a4c8bab208ace5be874ae899eb1b"
+    },
+    "assets/bayer.param": {
+      "bytes": 2662,
+      "sha256": "ac2deff4a6b65ced15a636e1b49d417915a75c0dd80d680485ce9415f62bc69d"
+    },
+    "assets/demosaicnet-license.txt": {
+      "bytes": 1216,
+      "sha256": "a371083319787ec556ae02537f5db588ce833e6aa23538338469c40d5a16aef3"
+    },
+    "assets/develop.agsl": {
+      "bytes": 3046,
+      "sha256": "84019a24318111fb44a07b8924a56623c883f64754c4b050cced1fc81b185df4"
+    },
+    "assets/dinov2-license.txt": {
+      "bytes": 11359,
+      "sha256": "600cc67cc4cb2f5ea317dcfc687ad1c74dc4bec8782bbe9db0afd83513b935b7"
+    },
+    "assets/film-model.json": {
+      "bytes": 498,
+      "sha256": "732c695aadfff93cc2bfc69adb94b33eaba21bf11dd9e2227169940ca58bd27c"
+    },
+    "assets/film-study-01.weights": {
+      "bytes": 2700,
+      "sha256": "cc201f755050e7919e26c5c90c4bf4dfd7941fc771d2313cd37708f05787f9f2"
+    },
+    "assets/glslang-license.txt": {
+      "bytes": 54705,
+      "sha256": "adb783e734e906d1f46db5df29991dbde84bdb0ceab502ac2febb44fe3c2b5f4"
+    },
+    "assets/ncnn-license.txt": {
+      "bytes": 6427,
+      "sha256": "7c974bac98848df46be1af5bdaa3c3c9c01f6082a90f55caeb7f60c6208aa255"
+    },
+    "assets/ndk-runtime-notices.txt": {
+      "bytes": 799639,
+      "sha256": "789714a9076571c580cf531bdcebec776a4d889c12c3c1108adafc6e4338710a"
+    },
+    "assets/srgb.icc": {
+      "bytes": 588,
+      "sha256": "c8f9d2ee9fe8601719cc2aae5211c37aed4bcd2460cebe0325148af56cd35384"
+    },
+    "assets/third-party-notices.txt": {
+      "bytes": 98525,
+      "sha256": "a702b85c4c79f9dd6d875cf83a34868d82154810a2f4f011b43dd21463f7e23d"
+    },
+    "assets/jtl-runtime.zip": {
+      "bytes": 179985357,
+      "sha256": "5f6b8101e7c3a13e478ede0bc2e9b66e7156b881d21798598ae6b16740aaa691"
+    },
+    "lib/arm64-v8a/libc++_shared.so": {
+      "bytes": 1292904,
+      "sha256": "3e852764502d06e0cf1080d532ae7c608b7649d946a3a9d7e84e3d4b7d683214"
+    },
+    "lib/arm64-v8a/libcrypto_chaquopy.so": {
+      "bytes": 3784,
+      "sha256": "766c1744b32da624ca78d3996806b43631f28222576ba80bb5688e5c3041f0be"
+    },
+    "lib/arm64-v8a/libcrypto_python.so": {
+      "bytes": 3721048,
+      "sha256": "c6c31b928c480e77ca85f9e34286ca922d6c56fd79567b34d442bbcc6817d10e"
+    },
+    "lib/arm64-v8a/libfreetype.so": {
+      "bytes": 834864,
+      "sha256": "8301778e995a698b9273cd0a95d4e884fd30be6802b55a246cbf60ae09216172"
+    },
+    "lib/arm64-v8a/libjpeg_chaquopy.so": {
+      "bytes": 483520,
+      "sha256": "d2f3b50ac7f4a7019de5b0a7394e2f7f1fe7335f56c285f9550e64333597b193"
+    },
+    "lib/arm64-v8a/libjtlbayer.so": {
+      "bytes": 8923232,
+      "sha256": "39f601695aa25b9b47d313f4caa76e2ded247701b1efc71cd3a00fe9333968bb"
+    },
+    "lib/arm64-v8a/libjtldarkroom.so": {
+      "bytes": 9624,
+      "sha256": "8ed139af1be0f13969a11e3d76eba5e0f67c0ade5b0653ba52b563fb0e72e958"
+    },
+    "lib/arm64-v8a/libjtlfortran.so": {
+      "bytes": 1522520,
+      "sha256": "0635578987b63fd3f0ddc7f3dbd9429871e00f30e846bf876ca901a96150a835"
+    },
+    "lib/arm64-v8a/libjtlhighlight.so": {
+      "bytes": 279568,
+      "sha256": "f77330be6db68113ebba44bc2f07f963991ac858b43529ee68df4fb73da5014c"
+    },
+    "lib/arm64-v8a/libjtlmod001.so": {
+      "bytes": 64128,
+      "sha256": "ed78b213dd4eb6270ec6fccb0637c055007934ba2bf77ba11bbd650c883929f1"
+    },
+    "lib/arm64-v8a/libjtlmod002.so": {
+      "bytes": 13432,
+      "sha256": "6a7492bb15e0500f0c60ddd3733949fa8ed0cbad4ba433087968495448926fbd"
+    },
+    "lib/arm64-v8a/libjtlmod003.so": {
+      "bytes": 38584,
+      "sha256": "0fe15e8fe4821695a2eb0622ba3e16cd2c157933b8d1ac3256ecc47108fc0e19"
+    },
+    "lib/arm64-v8a/libjtlmod004.so": {
+      "bytes": 82632,
+      "sha256": "c3f8f76cc5a918c90ece847f8e66ab604dfff4a724c848051bda5926f9b6ff9c"
+    },
+    "lib/arm64-v8a/libjtlmod005.so": {
+      "bytes": 147104,
+      "sha256": "0eeed9d90646f748b679907a4773e14891d18fbbf6740e30fd030d0f8ba81d6b"
+    },
+    "lib/arm64-v8a/libjtlmod006.so": {
+      "bytes": 155504,
+      "sha256": "f3c93b219cf099d202ad1f8c522180445099b9a7eb5eb349b0199ffb52957cdd"
+    },
+    "lib/arm64-v8a/libjtlmod007.so": {
+      "bytes": 22600,
+      "sha256": "de84cba30ea9a21b2429f2d564f767b19318dde029c35a3124078886d31c7e7a"
+    },
+    "lib/arm64-v8a/libjtlmod008.so": {
+      "bytes": 264360,
+      "sha256": "f6064d4175adc508578924ce601ff5a635144ce98ccd9a740240569e79e14dff"
+    },
+    "lib/arm64-v8a/libjtlmod009.so": {
+      "bytes": 133776,
+      "sha256": "908de9e49a38711eec997bf0aa2179cc7d84f946dd2338e11402398776ab2555"
+    },
+    "lib/arm64-v8a/libjtlmod010.so": {
+      "bytes": 108832,
+      "sha256": "842740105ba8f10c50a148c691ba4ea6049b401b9b9959f409083f8a78bb3435"
+    },
+    "lib/arm64-v8a/libjtlmod011.so": {
+      "bytes": 5000,
+      "sha256": "7e472663654d6287175d0ade4f4773cafbf51cede205b153005d8e48b1a56384"
+    },
+    "lib/arm64-v8a/libjtlmod012.so": {
+      "bytes": 34704,
+      "sha256": "e6192622d49f6546507c1c522dc6257ac7aad5988ca09f304549e4a0816ae7a0"
+    },
+    "lib/arm64-v8a/libjtlmod013.so": {
+      "bytes": 218392,
+      "sha256": "d3ff123637ff5a3d5a5397ab8fffc8326f907c780e97415dccd79eadc5cf1b21"
+    },
+    "lib/arm64-v8a/libjtlmod014.so": {
+      "bytes": 105680,
+      "sha256": "bfa3bfff0f362edd9ab0716a1b8f1a579e9ee651f7b16af24d9d02679748181e"
+    },
+    "lib/arm64-v8a/libjtlmod015.so": {
+      "bytes": 338032,
+      "sha256": "6c73b0fce3cbf159312b7db3826a10e702e17d09ebb49083f85b6eeab688d5b6"
+    },
+    "lib/arm64-v8a/libjtlmod016.so": {
+      "bytes": 71432,
+      "sha256": "069598e331a5e90899e636de624d08a0bbc85aaa25bdb749ddf365dd3818a024"
+    },
+    "lib/arm64-v8a/libjtlmod017.so": {
+      "bytes": 52408,
+      "sha256": "2f592d52a2ee0f95692db46eaa598b4f8b8e1be1a6e48934e5ba87bd6485780e"
+    },
+    "lib/arm64-v8a/libjtlmod018.so": {
+      "bytes": 18016,
+      "sha256": "1a0f576e0528b95e13d2c87df1fad5355d5c67f51462b6fe6f301bf19116bca2"
+    },
+    "lib/arm64-v8a/libjtlmod019.so": {
+      "bytes": 38144,
+      "sha256": "1399505ea64da068f77c89d391ea7654b5ed62c397970d5bbd965c9216de0362"
+    },
+    "lib/arm64-v8a/libjtlmod020.so": {
+      "bytes": 18488,
+      "sha256": "1dc5f3cddfef43d2f6d1f967a3b350a8737a3a730177858a03ca15b214bc7e74"
+    },
+    "lib/arm64-v8a/libjtlmod021.so": {
+      "bytes": 242592,
+      "sha256": "04d8821ee797a975ae8d84e78c10d47b6dcd213c62ac8b58d108f2c7aa40cbef"
+    },
+    "lib/arm64-v8a/libjtlmod022.so": {
+      "bytes": 14096,
+      "sha256": "3c7dd3ddd337b93cdafcd167b6ea24355ef6af32165de94536b690d568e7db55"
+    },
+    "lib/arm64-v8a/libjtlmod023.so": {
+      "bytes": 38520,
+      "sha256": "2f26609e11164045cf2de9d9d6d4890b4622d3fb044fbbe4c31657f26cf37f99"
+    },
+    "lib/arm64-v8a/libjtlmod024.so": {
+      "bytes": 16656,
+      "sha256": "ed29f1fe2519d4959bd24207a0bf5cc21ffe51d713d4004493d5d1c00931c5c0"
+    },
+    "lib/arm64-v8a/libjtlmod025.so": {
+      "bytes": 6392,
+      "sha256": "95582bd7030ad1bf9a4c5603efe5d0ea1ba90aba8baf6363160f2338d0ddd2e9"
+    },
+    "lib/arm64-v8a/libjtlmod026.so": {
+      "bytes": 121096,
+      "sha256": "9f9e050970f32d64f63e17118ac095862cd2ab46bf67c5671207c1c5d231f31b"
+    },
+    "lib/arm64-v8a/libjtlmod027.so": {
+      "bytes": 16840,
+      "sha256": "17d2419a2181b1e2681b2bed0afd79d0f05bbc7339c2391aa78022030c5bf40d"
+    },
+    "lib/arm64-v8a/libjtlmod028.so": {
+      "bytes": 14872,
+      "sha256": "24b51fb64f959d79238701d5219465b97d496b89e2358092db0d040356e6069a"
+    },
+    "lib/arm64-v8a/libjtlmod029.so": {
+      "bytes": 14392,
+      "sha256": "432a0fec3df46750ec560f92c35385dbda1e5a3f08a12d2d54ba2b7b38e122ce"
+    },
+    "lib/arm64-v8a/libjtlmod030.so": {
+      "bytes": 14912,
+      "sha256": "aa994dabb030d1567afc2a203594262beb7a791196eb771067276d3d493fbc46"
+    },
+    "lib/arm64-v8a/libjtlmod031.so": {
+      "bytes": 19680,
+      "sha256": "3654cd7c4664f41a13de9be21f7f5e8db612ea96d55da3911f1e59f8286a1253"
+    },
+    "lib/arm64-v8a/libjtlmod032.so": {
+      "bytes": 65096,
+      "sha256": "fe8a99088491a19b8634a31e790b2254f2bf1ce3a3b13de44a6c993db31a3a8d"
+    },
+    "lib/arm64-v8a/libjtlmod033.so": {
+      "bytes": 22880,
+      "sha256": "70f43ee7153ffb86ff95beb411f5cfe79a783adbd73364ecdf15159ec262d2d6"
+    },
+    "lib/arm64-v8a/libjtlmod034.so": {
+      "bytes": 93688,
+      "sha256": "767ca90051590e6fc80cfeade6a97644b7de1e3884c1a4752794401e7a957389"
+    },
+    "lib/arm64-v8a/libjtlmod035.so": {
+      "bytes": 88424,
+      "sha256": "54be22634ae34298ff76ad95a067bc07bb984761dd4c4450c3487019e1c130e4"
+    },
+    "lib/arm64-v8a/libjtlmod036.so": {
+      "bytes": 216768,
+      "sha256": "dc43cf052f818bcc5b1209fa36217b977187ca66fe15e75fc7a9b32d5b249262"
+    },
+    "lib/arm64-v8a/libjtlmod037.so": {
+      "bytes": 6680,
+      "sha256": "fd8b2913e2f2260b87ecb99384ab8963f760668cd95d76efa675909dd86f796a"
+    },
+    "lib/arm64-v8a/libjtlmod038.so": {
+      "bytes": 46664,
+      "sha256": "70a2a47f0960de4d38ad76045cca64f7a8cba670e1317636435bca6823ea45c3"
+    },
+    "lib/arm64-v8a/libjtlmod039.so": {
+      "bytes": 34288,
+      "sha256": "344e20471c2f1b79d6266558812fdc773c351ae386fea948d6863d918b1a05e6"
+    },
+    "lib/arm64-v8a/libjtlmod040.so": {
+      "bytes": 12200,
+      "sha256": "79bc315c95db271def80d9120e4ca1dabbb85ec5a1c3131adf2294230c87aa40"
+    },
+    "lib/arm64-v8a/libjtlmod041.so": {
+      "bytes": 29472,
+      "sha256": "e840ca3911702cc8f88c83bfe7d9c8b4adaacbdf6d8efbfe1a735204e87b97d8"
+    },
+    "lib/arm64-v8a/libjtlmod042.so": {
+      "bytes": 55168,
+      "sha256": "5992a73f4e4c1b793d6b560ecb14c66d0d04763075a673381e3c3a2b1285c7d8"
+    },
+    "lib/arm64-v8a/libjtlmod043.so": {
+      "bytes": 41688,
+      "sha256": "d7c252f32cc256c789e9c4b2d1f686f50763b15592cd1444d7ace49e50c98200"
+    },
+    "lib/arm64-v8a/libjtlmod044.so": {
+      "bytes": 27600,
+      "sha256": "dbc176d928ff97920f4614983a35480d7e7262ee63b3505f1bc1c5e654936c83"
+    },
+    "lib/arm64-v8a/libjtlmod045.so": {
+      "bytes": 32096,
+      "sha256": "ccccaacce042933c50072cd398c8fa080c768843228b8c0c38d73b8d3ed19401"
+    },
+    "lib/arm64-v8a/libjtlmod046.so": {
+      "bytes": 18701912,
+      "sha256": "5742695fe2e67245a61bed7ef11d9125cc955cffdc8607b827a8d8c3b662c278"
+    },
+    "lib/arm64-v8a/libjtlmod047.so": {
+      "bytes": 15640,
+      "sha256": "6516b783e0306bf74769e110f2ba078fdfe987f82238f1bda38078bb0d9ceb62"
+    },
+    "lib/arm64-v8a/libjtlmod048.so": {
+      "bytes": 55968,
+      "sha256": "5f9ce605aa6978a69a1040520be7382849535af613f0ccd03ffc8582594452d4"
+    },
+    "lib/arm64-v8a/libjtlmod049.so": {
+      "bytes": 25520,
+      "sha256": "38062af28e0698d2108326ce02f1197b9ca0eb320a5bed3da3731e144c8c7360"
+    },
+    "lib/arm64-v8a/libjtlmod050.so": {
+      "bytes": 133544,
+      "sha256": "fc0e16e1e778412139d580d1475f9734cc0421d72dc222fddf6d08d87367dfa0"
+    },
+    "lib/arm64-v8a/libjtlmod051.so": {
+      "bytes": 2791008,
+      "sha256": "817e3996153409bdd5c160a40c2712b93e113a9c946926b853a5d44b1b78a0e0"
+    },
+    "lib/arm64-v8a/libjtlmod052.so": {
+      "bytes": 7440,
+      "sha256": "716589a3c672c7d91ab1dc149b9172d0d6691fc4e43c912b0fa2aa0264c27630"
+    },
+    "lib/arm64-v8a/libjtlmod053.so": {
+      "bytes": 39824,
+      "sha256": "019274e259ef3552d34da9735dfa8105575c8bb0467b3039dd644b9ba4e427b2"
+    },
+    "lib/arm64-v8a/libjtlmod054.so": {
+      "bytes": 328976,
+      "sha256": "7d083140d7c62f58942e7b451fc79b6fcde9f4f879fd742f62efe0a2b72487c6"
+    },
+    "lib/arm64-v8a/libjtlmod055.so": {
+      "bytes": 8280,
+      "sha256": "a59fb385506172793a53b877deb415d53523c60b70d1dd16677f50164b9cdd26"
+    },
+    "lib/arm64-v8a/libjtlmod056.so": {
+      "bytes": 31520,
+      "sha256": "3681212dcb4250cfed6a6ea225421beb95581e2b7cc74e50537f569c805cd214"
+    },
+    "lib/arm64-v8a/libjtlmod057.so": {
+      "bytes": 61296,
+      "sha256": "92024b34f3a93ab2ce7916fbef04125ae3b51821816c7cdf3b7a92080c318931"
+    },
+    "lib/arm64-v8a/libjtlmod058.so": {
+      "bytes": 159976,
+      "sha256": "b8a0d686513aa075f0e9132e1419366fdf9ea5d259fa1a0fdf4fa3f6a03806d2"
+    },
+    "lib/arm64-v8a/libjtlmod059.so": {
+      "bytes": 13456,
+      "sha256": "8a8a35221a63a41ed374e1173dc03062f02196daa8b21b9f70206e95c95c9d04"
+    },
+    "lib/arm64-v8a/libjtlmod060.so": {
+      "bytes": 302800,
+      "sha256": "2c1321c0876bd7821f638726ed825fe8e14ae166538af0ade8e76146b423c2d3"
+    },
+    "lib/arm64-v8a/libjtlmod061.so": {
+      "bytes": 193632,
+      "sha256": "c9cc5ee2d03081e093d8d9f18195a9d9b396bc16bdeee1bfc5afd2dead1285c5"
+    },
+    "lib/arm64-v8a/libjtlmod062.so": {
+      "bytes": 738904,
+      "sha256": "0cf4f1816194f8b910bc89c86f8d78d4b12bbc1e5529a5506d8a7e817a20fc61"
+    },
+    "lib/arm64-v8a/libjtlmod063.so": {
+      "bytes": 75824,
+      "sha256": "04d11b4d15579181d0529e64e0f79a2735955dccf6174caa2725e877052cf503"
+    },
+    "lib/arm64-v8a/libjtlmod064.so": {
+      "bytes": 79728,
+      "sha256": "964c04484da2597f9de78dd802a1c8e2ce3aedd19a7ddadb547e048f2f5c947c"
+    },
+    "lib/arm64-v8a/libjtlmod065.so": {
+      "bytes": 63000,
+      "sha256": "7f3bbc532352683822f81a86db34e113d404623b061006570cb30be7bf38f374"
+    },
+    "lib/arm64-v8a/libjtlmod066.so": {
+      "bytes": 46240,
+      "sha256": "246ddfeded7c17e0929d6b3410c31e0c7a2c4077109f97290c36553abd32f15a"
+    },
+    "lib/arm64-v8a/libjtlmod067.so": {
+      "bytes": 161384,
+      "sha256": "ddc3f5d9afe06b9acb67dbf2e96fa2e92baa20bd6234e154ec2739a8396fba37"
+    },
+    "lib/arm64-v8a/libjtlmod068.so": {
+      "bytes": 621856,
+      "sha256": "2263140a1119e30a3c14d91ff4c86def84745ac4f94a9077b7180d1b4ec8139e"
+    },
+    "lib/arm64-v8a/libjtlmod069.so": {
+      "bytes": 29392,
+      "sha256": "f1b2faf38741b38a6637f30485fdf1751ccfe281f532cd1837babfae73ac4dfb"
+    },
+    "lib/arm64-v8a/libjtlmod070.so": {
+      "bytes": 482968,
+      "sha256": "1b5355f5528e4c027b9c2cb45cf444bd9061e7a73e07d8310c4b14bfb4b73137"
+    },
+    "lib/arm64-v8a/libjtlmod071.so": {
+      "bytes": 30520,
+      "sha256": "21dc3e6ff9915742937f9a9044cca8179e1a0ec95eedc00b718cf61042dd3b0c"
+    },
+    "lib/arm64-v8a/libjtlmod072.so": {
+      "bytes": 22736,
+      "sha256": "2410961bc3103b56018f2512409cec4c80c670dbf131a3c6fc2e152ad63a73fa"
+    },
+    "lib/arm64-v8a/libjtlmod073.so": {
+      "bytes": 7800,
+      "sha256": "feaf48a8f0b82e510ddc43cd90cc9b7150a926d8f4f242d55c73fa9d8c7c8971"
+    },
+    "lib/arm64-v8a/libjtlmod074.so": {
+      "bytes": 10232,
+      "sha256": "f23870ac7b4a6cea2045d61df05aae5b17a7ea8c7e80f6284f0eb704a9b500fd"
+    },
+    "lib/arm64-v8a/libjtlmod075.so": {
+      "bytes": 227576,
+      "sha256": "1644c29f02028895b94802f03fc6409dd375fdf5fbabd5dca5949e1b712d4acc"
+    },
+    "lib/arm64-v8a/libjtlmod076.so": {
+      "bytes": 13928,
+      "sha256": "17e3fdd85583fdd8e51cd31e358dde92a8411658abf5bd6138fef9ebc9923471"
+    },
+    "lib/arm64-v8a/libjtlmod077.so": {
+      "bytes": 29032,
+      "sha256": "2b531f65e864a1ee0f609a0a1eadcbbdf353d81888a307fa8caf677908d43237"
+    },
+    "lib/arm64-v8a/libjtlmod078.so": {
+      "bytes": 10016,
+      "sha256": "cea21ee67c769001b37b0d8e3f69bbc1014f3183bcb9db23fd97e1237050ddb1"
+    },
+    "lib/arm64-v8a/libjtlmod079.so": {
+      "bytes": 25320,
+      "sha256": "622ffd513a50e02b3165faa25434b1d6bb5c588ef8b349d59fb8705f0109aa38"
+    },
+    "lib/arm64-v8a/libjtlmod080.so": {
+      "bytes": 1109616,
+      "sha256": "1ac9b394fdab15661542de824dd34423f4c9b64128889ad4785395b12fa57a7d"
+    },
+    "lib/arm64-v8a/libjtlmod081.so": {
+      "bytes": 9888,
+      "sha256": "15e7d5c523ea7e79ae98b9c68a0ee8101877e4578e4f4559c5daccf7473f2bb7"
+    },
+    "lib/arm64-v8a/libjtlmod082.so": {
+      "bytes": 9680,
+      "sha256": "4d34396e1dcec847203f59df18e6183760c5d8d6cdf192e8a13adb5234978268"
+    },
+    "lib/arm64-v8a/libjtlmod083.so": {
+      "bytes": 37632,
+      "sha256": "698a1bb55f7c7b6598ff09a98e0c6a3db4f46324da9898b8fbf7b23b4b1f717d"
+    },
+    "lib/arm64-v8a/libjtlort.so": {
+      "bytes": 318904,
+      "sha256": "8b2c9dad73e851389ec64cfb6daee45280d059bd1ae5a4a5f6f505f76560f317"
+    },
+    "lib/arm64-v8a/libjtlraw.so": {
+      "bytes": 1694800,
+      "sha256": "7532be7b59e32b72436dd9aeaa3e44f9bd5e44bc9091e1f85335016a901133cd"
+    },
+    "lib/arm64-v8a/libjtlrunner.so": {
+      "bytes": 5816,
+      "sha256": "67f01ea9139b9c0521fec75f9fb2c81f306525558d069470a7cfb494eaf988a3"
+    },
+    "lib/arm64-v8a/libonnxruntime.so": {
+      "bytes": 18214224,
+      "sha256": "999ecfdb5b5a13e4097487773b6d71ce8a075408a237daab072e8f5e817bd78e"
+    },
+    "lib/arm64-v8a/libopenblas.so": {
+      "bytes": 8766736,
+      "sha256": "be49fe77c73570783535cba4e0f41703e4587c65ab4b9553e39bf53d2a20774c"
+    },
+    "lib/arm64-v8a/libpng16.so": {
+      "bytes": 320416,
+      "sha256": "853d66dca3892fadd9d901ff9cbac07e8e8da129879504612a64acb05e9fad6d"
+    },
+    "lib/arm64-v8a/libpython3.10.so": {
+      "bytes": 3492040,
+      "sha256": "079e528966c8bfd05550edb8f91ad8dd31275c2ef63d3f223b9ad64cdd052a24"
+    },
+    "lib/arm64-v8a/libsqlite3_chaquopy.so": {
+      "bytes": 3784,
+      "sha256": "1e348dceef9c46754e6be14f2a58e6d34441afb03974b36fa0710f8ee50ebf2d"
+    },
+    "lib/arm64-v8a/libsqlite3_python.so": {
+      "bytes": 886520,
+      "sha256": "6b0f0012ffff95d2420e88fd420d0d65dc4d63d943c1011567978f6203d118dd"
+    },
+    "lib/arm64-v8a/libssl_chaquopy.so": {
+      "bytes": 3768,
+      "sha256": "024d7a7696e789443642645df35929994aa8a4a3cb4d46b2fe7415d64f9a2282"
+    },
+    "lib/arm64-v8a/libssl_python.so": {
+      "bytes": 623736,
+      "sha256": "60b083de76e184b19bb830e80f9f6b155f6db87e309018d007db6439db45145e"
+    },
+    "lib/arm64-v8a/libprism.so": {
+      "bytes": 14154008,
+      "sha256": "69eb129aff5821c06bed79ab77ba83499d51bc2d7ba0d62db4b0a8be941a37ae"
+    },
+    "lib/arm64-v8a/libprism_hdr.so": {
+      "bytes": 976192,
+      "sha256": "532b2863cbcedb12aef531a043fa349cd00415e16d3f3bc1c65b04c3be959303"
+    },
+    "assets/lucky-guide.onnx": {
+      "bytes": 4012936,
+      "sha256": "5a09cca37b9f267325eb1b606f4a962ce946ed4aafcdfc79c00b24675d79b9d7"
+    },
+    "assets/notices/luckyhdr/LICENSE": {
+      "bytes": 1073,
+      "sha256": "beb4805b72485b06ec180e592419ea741f557ef6c51dd387509932bee9cfd645"
+    },
+    "assets/notices/luckyhdr/THIRD_PARTY.md": {
+      "bytes": 1111,
+      "sha256": "3ff35e0066d5b6b2fc12974745b499c7b8f663bf3a2afc107beb7524c17633a2"
+    },
+    "assets/notices/onnxruntime-hdr/LICENSE": {
+      "bytes": 1094,
+      "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+    },
+    "assets/notices/onnxruntime-hdr/ThirdPartyNotices.txt": {
+      "bytes": 333022,
+      "sha256": "e00f828e0a33de591a355ae6606d2625f5758da7d2c844db7821c9dd3e3647b6"
+    },
+    "assets/notices/jpegxl/LICENSE-brotli": {
+      "bytes": 1084,
+      "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+    },
+    "assets/notices/jpegxl/LICENSE-highway": {
+      "bytes": 11356,
+      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+    },
+    "assets/notices/jpegxl/LICENSE-highway-BSD3": {
+      "bytes": 1515,
+      "sha256": "d25e82e26acd42ca3ccc9993622631163425b869b9e16284226d534cff6470f2"
+    },
+    "assets/notices/jpegxl/LICENSE-libjxl": {
+      "bytes": 1508,
+      "sha256": "8405932022a556380c2d8c272eff154a923feb197233f348ce5f7334fb0a5ede"
+    },
+    "assets/notices/jpegxl/LICENSE-libjxl-AUTHORS": {
+      "bytes": 3381,
+      "sha256": "00be88a8e3275f8f52a147ecede84c11900fd3180f88478d7cc9f55acabf3a35"
+    },
+    "assets/notices/jpegxl/LICENSE-libjxl-PATENTS": {
+      "bytes": 1333,
+      "sha256": "91915f8ae056a68a3c5bdf05d9f6f78bb6903e27a8ca3a8434c9e4ac87300575"
+    },
+    "assets/notices/jpegxl/LICENSE-skcms": {
+      "bytes": 1635,
+      "sha256": "e59bb5c5c6ba426a9ac4ba9fe667ad14c5166b12aa25be8af1d122b14fbe2e36"
+    },
+    "assets/notices/librtprocess/LICENSE.txt": {
+      "bytes": 37071,
+      "sha256": "587b6507d4fa229bd35797f3e88a5a4270e4c12f22112212f872555fafc70358"
+    },
+    "assets/notices/librtprocess/NOTICE.txt": {
+      "bytes": 405,
+      "sha256": "b5738785c2fb119d78c9f8849d74b08521f0625289d9e6c9a64ecb229df197ba"
+    },
+    "assets/spektra/catalog.json": {
+      "bytes": 12813,
+      "sha256": "bb811fa843fabf1b76715386a82abcb155c720afd3b289844da74b809ed6aba3"
+    },
+    "assets/spektra/filters/neutral_print_filters.json": {
+      "bytes": 23846,
+      "sha256": "080e22687338ae43d5ffa090d8547ff90f54be4ec7b4bf487f136afe9292609f"
+    },
+    "assets/spektra/icc/ellelstone/ACES-elle-V4-g10.icc": {
+      "bytes": 1072,
+      "sha256": "444b80fc482c2c1ab532496c6343ebc8b5696616022e27fe803f04ef78f94237"
+    },
+    "assets/spektra/icc/ellelstone/LICENSE-CC-BY-SA-3.0": {
+      "bytes": 1180,
+      "sha256": "2316969dfde022e646a3a7db62a7fc70ff3eb3654ebc20eee2d5cd4f69a84784"
+    },
+    "assets/spektra/icc/ellelstone/sRGB-elle-V4-g10.icc": {
+      "bytes": 1232,
+      "sha256": "ab15ef17a250742e900aab7b870288ac31729e0b09efcdf10c9c0108b2f93f32"
+    },
+    "assets/spektra/icc/README.md": {
+      "bytes": 2090,
+      "sha256": "0ce5af00883e8e3dff6e93d888219622dc846eb52da324225561e1770f70c467"
+    },
+    "assets/spektra/icc/saucecontrol/AdobeCompat-v4.icc": {
+      "bytes": 480,
+      "sha256": "1e35b53d118eba6835a7bac06137ea87cd5ad6eee97b20a88b29ab6356b00e43"
+    },
+    "assets/spektra/icc/saucecontrol/LICENSE-MIT": {
+      "bytes": 1188,
+      "sha256": "569829ec9ed939e1d2dee2b8518913677c917c2b4aaec26cc717b0edd955236c"
+    },
+    "assets/spektra/icc/saucecontrol/ProPhoto-v4.icc": {
+      "bytes": 480,
+      "sha256": "090daf740c136b4a63bf979d64f034b4a65aa5abbb04a0917729222afe2bb5c2"
+    },
+    "assets/spektra/icc/saucecontrol/Rec2020-v4.icc": {
+      "bytes": 480,
+      "sha256": "135ebd418b668c0ca56a8dea6d262c4deccae8166e0ca8264b7d7f35863ccb4b"
+    },
+    "assets/spektra/icc/saucecontrol/sRGB-v4.icc": {
+      "bytes": 480,
+      "sha256": "c56e1685d888f5edb92fe07f2750f387f8fe8e91b32ff8fb0b56bfbbb9458353"
+    },
+    "assets/spektra/luts/spectral_upsampling/irradiance_xy_tc.npy": {
+      "bytes": 5972096,
+      "sha256": "52f90c724811f5fab80769f8548bf24d08a521eb09e65ab6e016893258d2a783"
+    },
+    "assets/spektra/presets.json": {
+      "bytes": 9983,
+      "sha256": "1e4ed1cb5a50704e514c620eb23821500ff621de2552c7297a4b1d03ff2c1f80"
+    },
+    "assets/spektra/profiles/cinestill_800t.json": {
+      "bytes": 207554,
+      "sha256": "7b062981fcfc4d20175b06c31dc370f27931c8e268e87390e9c5e9bf025b5ba7"
+    },
+    "assets/spektra/profiles/fujifilm_c200.json": {
+      "bytes": 206890,
+      "sha256": "741b0fae2cbd01e345838de6fb99d27d7df3cfc3b16ec58dc223cf0e91a8f9e8"
+    },
+    "assets/spektra/profiles/fujifilm_crystal_archive_typeii.json": {
+      "bytes": 205863,
+      "sha256": "33531658662c7d3a339a5063e1bed51effd5e2e13b1e9d940bf010a3e4dcf77a"
+    },
+    "assets/spektra/profiles/fujifilm_neopan_acros_100_ii.json": {
+      "bytes": 80357,
+      "sha256": "4429b45664a06c7ee8d16687bcc7adf656403e534fba584f83762e160abdc4f9"
+    },
+    "assets/spektra/profiles/fujifilm_pro_400h.json": {
+      "bytes": 207062,
+      "sha256": "b3315c8ff9ec6d1377775cad5e4281263770c7af3501b4b7fe93ce5a7a9a5b02"
+    },
+    "assets/spektra/profiles/fujifilm_provia_100f.json": {
+      "bytes": 209125,
+      "sha256": "1eadfbd93947e3b5d18f96b3861cdfd69fe2d79128f7e5185e49aa8cdc7663d8"
+    },
+    "assets/spektra/profiles/fujifilm_velvia_100.json": {
+      "bytes": 208962,
+      "sha256": "bb6a83f4aa5fdcef1e512f8366d6fe7d4ef6aeb24b3a33a7303d48e16da5a3e3"
+    },
+    "assets/spektra/profiles/fujifilm_xtra_400.json": {
+      "bytes": 207029,
+      "sha256": "aebb359a4f38d6851fa29226243961b1ae8a6dae9448562cc5a5d2fd6c9d9c99"
+    },
+    "assets/spektra/profiles/ilford_hp5_plus_400.json": {
+      "bytes": 87530,
+      "sha256": "a09ccdb57816f220ab598e534318a743ef79e16a300f8bd2de7453d451fe8ec5"
+    },
+    "assets/spektra/profiles/ilford_multigrade_iv_rc.json": {
+      "bytes": 81711,
+      "sha256": "0f776f1f26f04aca4ec438ed377dc1acf4073dc1a8ae32c51607a6cb1a02521d"
+    },
+    "assets/spektra/profiles/kodak_2383.json": {
+      "bytes": 205906,
+      "sha256": "1138df7b71b1a8c607fa3013350727d2a83615b4ce6da4cde33276acaea13f6c"
+    },
+    "assets/spektra/profiles/kodak_2393.json": {
+      "bytes": 205654,
+      "sha256": "da44935c72cdca5cea4860153e5c45ba4ef66018425d67b38160fd447232e836"
+    },
+    "assets/spektra/profiles/kodak_ektachrome_100.json": {
+      "bytes": 208540,
+      "sha256": "991df2ca548a9c1915370cc1686f845f79264d0c9fea71cfa9c14d455a3983da"
+    },
+    "assets/spektra/profiles/kodak_ektacolor_edge.json": {
+      "bytes": 205309,
+      "sha256": "60473fcb850d235abd91f914dba5f4e1a465fad5adbd2daaa9c1b5d247777a96"
+    },
+    "assets/spektra/profiles/kodak_ektar_100.json": {
+      "bytes": 206948,
+      "sha256": "9df1aa54fdbd9ada6269870871ce2a85d3fd36c46ba3f1a8935f3e8991a8f5cb"
+    },
+    "assets/spektra/profiles/kodak_endura_premier.json": {
+      "bytes": 205409,
+      "sha256": "9eae410594818fdaf54590c6fc45b200a4f05eb6ba03ce3f5682f68d46d8cdd6"
+    },
+    "assets/spektra/profiles/kodak_gold_200.json": {
+      "bytes": 206881,
+      "sha256": "694c45fcfa470b374010b207f8764a7269259ac1bd3317b83e56ee1571a0bdbe"
+    },
+    "assets/spektra/profiles/kodak_kodachrome_64.json": {
+      "bytes": 208337,
+      "sha256": "6eb7166e6bd2c7c4a7e8477a825ea0abfd2fd79621a501c0d367f8feddb616a1"
+    },
+    "assets/spektra/profiles/kodak_portra_160.json": {
+      "bytes": 206876,
+      "sha256": "9f12485c02d78b671dc017ba2496e1a7a866b59b1ff2885f12b577717b9435b8"
+    },
+    "assets/spektra/profiles/kodak_portra_400.json": {
+      "bytes": 206884,
+      "sha256": "83cda8e24e585fd2dc622c6a6b67367dca9c050e76da6491b8a53223b6db5e23"
+    },
+    "assets/spektra/profiles/kodak_portra_800.json": {
+      "bytes": 206717,
+      "sha256": "7cacbd9855ec61a76086e08c92deae0d48fd9ee97606ca6eaede1611c366066d"
+    },
+    "assets/spektra/profiles/kodak_portra_800_push1.json": {
+      "bytes": 206970,
+      "sha256": "bbad3d48dc1866c8e3d17705c05f0edd0828eea7faaa03f43d7b3a904b26c468"
+    },
+    "assets/spektra/profiles/kodak_portra_800_push2.json": {
+      "bytes": 206982,
+      "sha256": "caddcc499275ef315a885479b0482f0d27e1f09d603aa3bd84a6279414432764"
+    },
+    "assets/spektra/profiles/kodak_portra_endura.json": {
+      "bytes": 205350,
+      "sha256": "1fb4ca727f52dc4e324ce2b4d733cf9be2b76b2910665a46337df8c2024823e6"
+    },
+    "assets/spektra/profiles/kodak_supra_endura.json": {
+      "bytes": 205218,
+      "sha256": "fc1349322b3813c24391aa3e30e310933cb8bca72a49e96bb2b5014e7b73e7fd"
+    },
+    "assets/spektra/profiles/kodak_tmax_100.json": {
+      "bytes": 80983,
+      "sha256": "c9160236872034b86fb42b67be3a9252088bfa7bdbb450148b0c20ad83e3033a"
+    },
+    "assets/spektra/profiles/kodak_tri_x_400.json": {
+      "bytes": 78602,
+      "sha256": "a54be071c6a055a9a49acb7072d10bf0b1bcddf9c0a459b0800a9b14bb66b1f1"
+    },
+    "assets/spektra/profiles/kodak_ultra_endura.json": {
+      "bytes": 205411,
+      "sha256": "c1d56bcc1273227a39adfbc9ffb53f5cbf8580cc45603955cb97618c17f3bd1f"
+    },
+    "assets/spektra/profiles/kodak_ultramax_400.json": {
+      "bytes": 206727,
+      "sha256": "eb021cbee9f3067e12d2a440f6217329deb5b158ed51c3b7891742a458f4b124"
+    },
+    "assets/spektra/profiles/kodak_verita_200d.json": {
+      "bytes": 206824,
+      "sha256": "9542cb2c2a3d19adff609f8c845d88c38d44bbd42ed4dee2c5bde11cff4de18e"
+    },
+    "assets/spektra/profiles/kodak_vision3_200t.json": {
+      "bytes": 207154,
+      "sha256": "29eeb6bad52c3faecfb08126d63d66ef40579da94216d31d0af5693ef6a4030d"
+    },
+    "assets/spektra/profiles/kodak_vision3_250d.json": {
+      "bytes": 207059,
+      "sha256": "e907fdad74922d3556bff51fbcbb5f85d356615e1fe7e4c9309c97d6d55e789e"
+    },
+    "assets/spektra/profiles/kodak_vision3_500t.json": {
+      "bytes": 207068,
+      "sha256": "c5c69364479d1eb416361c0be0732bc213593eb4c782be018f946c490e7a187e"
+    },
+    "assets/spektra/profiles/kodak_vision3_50d.json": {
+      "bytes": 207025,
+      "sha256": "aceccd877b9a93b455c5aae34b254c8c1a0008615e5db745f72ea543cbc1c7a7"
+    },
+    "assets/cloud/leica-M9-landscape.jpg": {
+      "bytes": 3430832,
+      "sha256": "794181781847c129147d60007dfd1c100415bfad76b0b5c1f88c0ca11f43f420"
+    },
+    "assets/cloud/leica-M9-portrait.jpg": {
+      "bytes": 3570563,
+      "sha256": "2e5d0c8728ff2e23024a19ad709456ea98108a7b4be7c47a2b11e998d77f0050"
+    },
+    "assets/instant-native-links.json": {
+      "bytes": 565,
+      "sha256": "6d256a773c5b250d9822861ca6b2c1a0fdc0dc23b23761daea8d5a6c55660af7"
+    },
+    "assets/instant-cpu-manifest.json": {
+      "bytes": 1874,
+      "sha256": "39a1460e062cfc1362b26d39636e2473de8436c0adb253f1fcc9e006c40e68f9"
+    },
+    "assets/instant-npu-manifest.json": {
+      "bytes": 4304,
+      "sha256": "986f9949c59480326a7e8e682d197a5dc062caf60e1e598ffa386edbc14035b8"
+    },
+    "assets/portable-person-model-NOTICE.txt": {
+      "bytes": 12331,
+      "sha256": "8707eef0533987efc5b155d64761eeb6e20793f50b9bd1a68dad1cf4719d0ed8"
+    },
+    "assets/instant-cpu-runtime.tar.gz": {
+      "bytes": 41741293,
+      "sha256": "eeb3d83b13381777d60b21939585c0112b4d8c150118028a6460020c94524263"
+    },
+    "lib/arm64-v8a/libjcam_clouddng.so": {
+      "bytes": 4034304,
+      "sha256": "68d917979df71d1148a15338511a7c995006c797df3ab0152ff851fbc43533d6"
+    },
+    "lib/arm64-v8a/libInstantCpuPipeline.so": {
+      "bytes": 6722456,
+      "sha256": "8c50c4f367a5c8f8de2fe2a9348b6451c60c3cf8a0fb3bc43ed86412a7be866d"
+    },
+    "lib/arm64-v8a/libCpuResearch.so": {
+      "bytes": 2549248,
+      "sha256": "004d9e9c67bd514cdae95b9ff26369c09ccbc4b5390a5962795d4e084c1a704c"
+    },
+    "lib/arm64-v8a/libStyleCpu.so": {
+      "bytes": 2890536,
+      "sha256": "7233829953b3a231b14c27128bc40c2d16537b04f706900eb9cec049046f7110"
+    },
+    "lib/arm64-v8a/libColorfixCpu.so": {
+      "bytes": 2898776,
+      "sha256": "822effe48ec75c6d84bc906ce9a0053042c6904e016da1a1a422f09a7182ca70"
+    },
+    "lib/arm64-v8a/libImagePreprocess.so": {
+      "bytes": 2464920,
+      "sha256": "83eb1a9affa153648394c0ff6c1a4b92a1997a715639cd7416971667d6d9251f"
+    },
+    "lib/arm64-v8a/libjcam_instant_identity.so": {
+      "bytes": 8384,
+      "sha256": "044358dac525145668ce910ac7795af2de5d468f3904aa4b2b09e7d4290f1a11"
+    },
+    "lib/arm64-v8a/libQnnHtp.so": {
+      "bytes": 4902376,
+      "sha256": "10cefeda0429dd2ebe022d1b7e026ca6b04c2e7245c14d292b1ac93bc2a49a4b"
+    },
+    "lib/arm64-v8a/libQnnHtpPrepare.so": {
+      "bytes": 89613160,
+      "sha256": "6197d31a0ae498d88e9ee70e922662c408f5b0c517cf0e475ed70e503e36c239"
+    },
+    "lib/arm64-v8a/libQnnHtpV81Skel.so": {
+      "bytes": 21284460,
+      "sha256": "6779807367876702654a0101933f8a39c05610c37e7ddead2c4928d27de989d6"
+    },
+    "lib/arm64-v8a/libQnnHtpV81Stub.so": {
+      "bytes": 838632,
+      "sha256": "510c62597b69f10118dff4311cc9f7e36d5069a616ef7bee6d60866544043f3b"
+    },
+    "lib/arm64-v8a/libQnnSystem.so": {
+      "bytes": 4225816,
+      "sha256": "dfad964db348edb8c2f1b5c663029e8a4b3220fe547742de7429a9c172f8c3fd"
+    },
+    "lib/arm64-v8a/libQnnTFLiteDelegate.so": {
+      "bytes": 1036216,
+      "sha256": "93996e52ae1463061739cf40166899ae7a9536621623db9834fd65b2de6d63b6"
+    },
+    "lib/arm64-v8a/libqnn_delegate_jni.so": {
+      "bytes": 279312,
+      "sha256": "85124d441a198c3dedb9a75ee924f3d937c43068dd1569304abebe2752e50238"
+    },
+    "lib/arm64-v8a/libtensorflowlite_jni.so": {
+      "bytes": 3549384,
+      "sha256": "cfecb1f2da022a555dc916fd890df385221034cc3bd27365706a3f91847a1990"
+    },
+    "lib/arm64-v8a/libPortableNpuBridge.so": {
+      "bytes": 342712,
+      "sha256": "72d7c514a3ccb400d09cd24428119a11f775c6e7cf0367f2459880f2e628750f"
+    },
+    "lib/arm64-v8a/libQnnHtpV75Skel.so": {
+      "bytes": 20263852,
+      "sha256": "f6f6d9c0130ad13a47ea6693143baa62569bbaa35e0f7b5c5365782046d76d70"
+    },
+    "lib/arm64-v8a/libQnnHtpV75Stub.so": {
+      "bytes": 814008,
+      "sha256": "ed5584de3c74901a74aca989aeab4081a67e22f9fb6cfcc34a56e8efb4441a5e"
+    },
+    "lib/arm64-v8a/libQnnHtpV79Skel.so": {
+      "bytes": 20085304,
+      "sha256": "3c65767ae10b2638be5e6893f284fd410ae76b0fa53ec617817c2ee3b91261ab"
+    },
+    "lib/arm64-v8a/libQnnHtpV79Stub.so": {
+      "bytes": 814008,
+      "sha256": "f0190e56f2069ad27f88b7b4d22482942da1258da9f7a54a568cdb4d4e387ae3"
+    },
+    "assets/npu/high.tflite": {
+      "bytes": 15495572,
+      "sha256": "84cfee3346ba5c5de6600eb20767bff84e42124953ed25ac2b412158e7a54689"
+    },
+    "assets/npu/low.tflite": {
+      "bytes": 15495572,
+      "sha256": "c03e99d90ee024b2f327956330ac761a1e666734c6fd28e6673aa0cc2bba7139"
+    },
+    "assets/npu/colorfix.tflite": {
+      "bytes": 31067840,
+      "sha256": "990a7e9c703afaccf1a047ed30290cb1a9f56647399c2dba16639171de49dd53"
+    },
+    "assets/npu/segment.tflite": {
+      "bytes": 671792,
+      "sha256": "d13d5cfa5b532986627a25122485a184f3087a2fd4effa285c849dfa9b5adff0"
+    },
+    "assets/instant-preview/high.png": {
+      "bytes": 6144,
+      "sha256": "0f029ea10bfd212e6521e668b2565135e69f2b57f3cbb6813763942de8ae24b6"
+    },
+    "assets/instant-preview/low.png": {
+      "bytes": 5696,
+      "sha256": "c06b8831a08a529c5b94539d53aeffeb2cba6254076458352caae0d3b25c5763"
+    },
+    "assets/instant-preview/manifest.json": {
+      "bytes": 1550,
+      "sha256": "956171d2776288cdd4347ccc9bbf4ea38f7c29a38aac466ede17dbdef47a7071"
+    },
+    "assets/m9-runtime.zip": {
+      "bytes": 1527760,
+      "sha256": "ed4bfc8fe072e90069943ea20ee0a6bea3338568d2aa3734a7bffd111f7de413"
+    },
+    "assets/instant-m9-display-p3.icc": {
+      "bytes": 600,
+      "sha256": "33c92020023a0b41f7a963445d69e07a49f770d7b98ef3422d3983d2f5efbf70"
+    },
+    "lib/arm64-v8a/libJCamM9.so": {
+      "bytes": 2783864,
+      "sha256": "7f5c04f84ed0f5c9eb81df3dd66f362509134b8993e1c8fcaf2e3a7fb6257ca0"
+    }
+  },
+  "referenceCore": {
+    "path": "third_party/reference-core/corepack.jar",
+    "sha256": "039823e86d46799d14d62b730998f815bcf84f764affe15634e73c85fdeda2de",
+    "scope": "User-provided reference APK Java core dependency used by code27; binary dependency, not claimed as source. Runtime account state is not included."
+  }
+}

@@ -1,0 +1,13 @@
+build/
+.cache/
+.local/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.p12
+__pycache__/
+*.pyc
+.env
+cloud-session*
+cloud-bootstrap*

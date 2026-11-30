@@ -1,0 +1,6 @@
+AMaZE (Aliasing Minimization and Zipper Elimination)
+Copyright (c) 2008–2010 Emil Martinec. Speed optimizations by Ingo Weyrich.
+Includes ideas by Luis Sanz Rodrigues and Paul Lee.
+librtprocess commit 9a858270acb2096e2e403d932760ee688fcac425
+https://github.com/CarVac/librtprocess/tree/9a858270acb2096e2e403d932760ee688fcac425
+GPL-3.0-or-later. Per-file notices are included in the corresponding source.

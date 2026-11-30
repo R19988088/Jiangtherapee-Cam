@@ -1,0 +1,37 @@
+{
+  "versionCode": 27,
+  "platform": "Windows / JDK17 / Android API35 tools / NDK r29",
+  "javaSourcesCompiled": 68,
+  "runtimeEntriesVerified": 217,
+  "packageCrcPassed": true,
+  "zipalignPassed": true,
+  "components": {
+    "classes.dex": {
+      "equal": true,
+      "publishedSha256": "2c35ebdf6780ef7d47253f1d83cc44954ca5f199d4bfed136af7b0828ced4374",
+      "rebuiltSha256": "2c35ebdf6780ef7d47253f1d83cc44954ca5f199d4bfed136af7b0828ced4374"
+    },
+    "AndroidManifest.xml": {
+      "equal": true,
+      "publishedSha256": "5d478f87f8c57203cecd27520676b062cdb433dafc4f06d3f938b7eb9cb79494",
+      "rebuiltSha256": "5d478f87f8c57203cecd27520676b062cdb433dafc4f06d3f938b7eb9cb79494"
+    },
+    "resources.arsc": {
+      "equal": true,
+      "publishedSha256": "e5932fa498952b97f598a2dd5f86e1eb0720ad31580c48d1d13b81441fe5b854",
+      "rebuiltSha256": "e5932fa498952b97f598a2dd5f86e1eb0720ad31580c48d1d13b81441fe5b854"
+    },
+    "lib/arm64-v8a/libJCamM9.so": {
+      "equal": true,
+      "publishedSha256": "7f5c04f84ed0f5c9eb81df3dd66f362509134b8993e1c8fcaf2e3a7fb6257ca0",
+      "rebuiltSha256": "7f5c04f84ed0f5c9eb81df3dd66f362509134b8993e1c8fcaf2e3a7fb6257ca0"
+    },
+    "assets/jtl-runtime.zip": {
+      "equal": true,
+      "publishedSha256": "5f6b8101e7c3a13e478ede0bc2e9b66e7156b881d21798598ae6b16740aaa691",
+      "rebuiltSha256": "5f6b8101e7c3a13e478ede0bc2e9b66e7156b881d21798598ae6b16740aaa691"
+    }
+  },
+  "scope": "Java bytecode/manifest/resources match published APK. Other native SDKs/models/Python binary extensions reused. Original signing key not included or used.",
+  "localBuildReportSha256": "0aed1b3513292047c8cd00d5053e723c1ed3cfde5ddd4276717be63304775a6b"
+}

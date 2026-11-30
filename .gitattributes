@@ -1,0 +1,7 @@
+# Preserve byte identity of the verified code27 source snapshot.
+* -text
+*.jar binary
+*.dcp binary
+*.bin binary
+*.png binary
+*.icc binary

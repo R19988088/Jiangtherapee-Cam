@@ -11,3 +11,14 @@ code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬、JTL 本地
 **签名区别**：code27 沿用实测研究版签名，可覆盖同签名研究版；此前公开 `0.14.0-beta` 签名不同，不能直接覆盖。请先备份应用设置等需要保留的数据再安排安装。旧公开内测的应用内更新信号保持原样。
 
 APK SHA-256：`778a1c839f75b7916ea0d4f3a0f4ba9652c426e85ff4d72f021293850927787e`。
+
+
+## 源码
+
+当前 code27 的源码已直接放在本仓库主分支，可在网页查看、克隆和修改。
+
+- [Android 相机、图库和三模式界面](app/src/com/prismraw/camera/)
+- [M9 RAW 前后处理](m9/) · [原生移动适配](native/) · [JTL Python 实现](mobile-jtl/jtl/)
+- [构建说明](BUILD.md) · [运行时与源码身份清单](source-manifest.json) · [组件声明](third_party/README.md)
+
+模型和大型运行时复用上述 code27 Release APK，逐项核对校验值。构建重编译 Java、资源和 M9 原生适配，并重新打包可编辑的 Python 实现；第三方 SDK、既有原生库和参考 Java 核心依赖按构建文档复用。

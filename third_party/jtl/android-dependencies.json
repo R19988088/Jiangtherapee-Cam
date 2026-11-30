@@ -1,0 +1,46 @@
+{
+  "chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl",
+    "sha256": "7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7"
+  },
+  "chaquopy_libcxx-180000-0-py3-none-android_24_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/chaquopy-libcxx/chaquopy_libcxx-180000-0-py3-none-android_24_arm64_v8a.whl",
+    "sha256": "811547210b01eefb0fb850fd35bd27b53a00a76b9466b8c03e049b7e8175004b"
+  },
+  "chaquopy_libgfortran-4.9-0-py3-none-android_21_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/chaquopy-libgfortran/chaquopy_libgfortran-4.9-0-py3-none-android_21_arm64_v8a.whl",
+    "sha256": "0b4caed1147f2a19707d4ba730afea57f7b8f2d8c046d8a48cf49377741c4604"
+  },
+  "chaquopy_libjpeg-1.5.3-1-py3-none-android_21_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/chaquopy-libjpeg/chaquopy_libjpeg-1.5.3-1-py3-none-android_21_arm64_v8a.whl",
+    "sha256": "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
+  },
+  "chaquopy_libpng-1.6.34-1-py3-none-android_21_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/chaquopy-libpng/chaquopy_libpng-1.6.34-1-py3-none-android_21_arm64_v8a.whl",
+    "sha256": "e85448712d56821f5f4aa6909d1a79d2323e6c2038032fe4581dad3739afb551"
+  },
+  "chaquopy_openblas-0.2.20-5-py3-none-android_21_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/chaquopy-openblas/chaquopy_openblas-0.2.20-5-py3-none-android_21_arm64_v8a.whl",
+    "sha256": "1e8e67a4f9e2fcde384890678bafbf7ffefe7b2cb4887e5c2996ba7607f4324c"
+  },
+  "numpy-1.26.2-0-cp310-cp310-android_21_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/numpy/numpy-1.26.2-0-cp310-cp310-android_21_arm64_v8a.whl",
+    "sha256": "faa4bc08359820b2c3ba79bc60545c9bc4cd02f120da9fab5988bd1881865603"
+  },
+  "opencv_python-4.5.1.48-2-cp310-cp310-android_24_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/opencv-python/opencv_python-4.5.1.48-2-cp310-cp310-android_24_arm64_v8a.whl",
+    "sha256": "65a9eda4a0ec70a2ea181afb8eb16d71d91d5ff4547d4c51166a0803a338f425"
+  },
+  "pillow-11.0.0-0-cp310-cp310-android_24_arm64_v8a.whl": {
+    "url": "https://chaquo.com/pypi-13.1/pillow/pillow-11.0.0-0-cp310-cp310-android_24_arm64_v8a.whl",
+    "sha256": "1947b66baf075d9deda03394c232a07fc9af201fd8b8f22de59bcaf6e559697d"
+  },
+  "target-3.10.19-0-arm64-v8a.zip": {
+    "url": "https://repo.maven.apache.org/maven2/com/chaquo/python/target/3.10.19-0/target-3.10.19-0-arm64-v8a.zip",
+    "sha256": "220281c10c6dd591673696a2c5c8a0115b0f2e242f1802d60cd4eee2520fd326"
+  },
+  "target-3.10.19-0-stdlib.zip": {
+    "url": "https://repo.maven.apache.org/maven2/com/chaquo/python/target/3.10.19-0/target-3.10.19-0-stdlib.zip",
+    "sha256": "35ddddf9b61b5afcd6cd80b3c90019ccea200c5003ba9df08df44b6fa2a57a3f"
+  }
+}

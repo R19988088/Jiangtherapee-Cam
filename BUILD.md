@@ -1,0 +1,60 @@
+# 构建 code27
+
+本仓库包含 code27 使用的 Android Java 源码、资源和清单，M9 RAW 前后处理 Python/C++ 源码、NPU 图像适配源码，以及实际打包的 JTL Python 模块。
+
+默认构建重编译 Java、资源与 `native/m9_lut.cpp`，并打包仓库中可编辑的 M9/JTL Python 文件。模型、Qualcomm SDK、既有原生库、Python 解释器和扩展从对应的公开 APK 复用，逐项 SHA-256 校验。它不是全部原生依赖从源码重建的工程；`native/base/` 为既有原生客户端源码参考，默认流程保留已验证二进制。`third_party/reference-core/corepack.jar` 是明确标记的参考 Java 二进制依赖。
+
+## 工具
+
+- Python 3.11+（构建入口仅用标准库）。
+- JDK 17。
+- Android API 35 的 `android.jar`，包含 `aapt2`、`zipalign`、`d8.jar`、`apksigner.jar` 的 Android build-tools。
+- Android NDK r29，用于构建 arm64 / API 29 的 M9 原生适配。
+- 网络用于首次下载三个固定版本的 Java 编译依赖。已有校验通过的 `.cache/java/*.jar` 会复用。
+
+## 准备运行时
+
+下载 [对应的 code27 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v0.14.0-instant-code27/JCam-RAW-OffLineM9.apk)。文件应为 365,716,949 字节，SHA-256 为 `778a1c839f75b7916ea0d4f3a0f4ba9652c426e85ff4d72f021293850927787e`。文件放在 Git 工作区以外或忽略目录内，不要提交到仓库。
+
+```powershell
+python -B build.py --runtime-apk /path/to/JCam-RAW-OffLineM9.apk --verify-only
+```
+
+`source-manifest.json` 记录每项运行时组件的身份。构建脚本只读取下载的 APK，不改变它，不从手机提取个人资料。
+
+## 编译
+
+Windows PowerShell 示例；把路径替换为自己的 SDK/JDK/NDK 位置：
+
+```powershell
+$env:JCAM_ANDROID_JAR = '/path/to/android-sdk/platforms/android-35/android.jar'
+$env:JCAM_BUILD_TOOLS = '/path/to/android-sdk/build-tools/35.0.0'
+$env:JCAM_JDK_BIN = '/path/to/jdk-17/bin'
+$env:JCAM_NDK = '/path/to/android-ndk-r29'
+python -B build.py --runtime-apk /path/to/JCam-RAW-OffLineM9.apk
+```
+
+生成 `build/JCam-code27-unsigned.apk` 和 `build/build-report.json`。也可用同名命令参数传入工具路径；其他桌面系统的工具链选择已写入入口，但本次构建实测平台为 Windows。
+
+签名时使用自己的密钥：
+
+```powershell
+$env:JCAM_SIGN_PASSWORD = '<your signing password>'
+python -B build.py --runtime-apk /path/to/JCam-RAW-OffLineM9.apk --keystore /path/to/your.keystore --key-alias your-key
+```
+
+仓库不包含任何开发者私钥。你自己的签名不能覆盖开发者已有签名包。预编译运行时中的 SDK/模型和 `corepack.jar` 保持各自条款，见 [组件来源](third_party/README.md)。
+
+## 修改入口
+
+| 目录 | 内容 |
+| --- | --- |
+| `app/src/com/prismraw/camera/` | 相机、图库、滤镜库、JTL/云端入口、账号存储及任务管理 |
+| `app/src/org/local/leicainstant/` | 手机一瞬编排与图像准备 |
+| `m9/m9_mobile.py` | RAW 黑白位、CFA、阴影网格、DCP、场景参数与 IPE LUT |
+| `m9/m9/` | 固定版本 OffLineM9 算法和调校数据 |
+| `native/m9_lut.cpp` | 移动端 LUT、RGB 读取、snapshot 暗角 |
+| `native/instant_npu/` | 人物分割、风格和48块 Colorfix 的图像适配源码 |
+| `mobile-jtl/jtl/` | code27 实际使用的可编辑 JTL Python 模块及声明 |
+
+构建报告只说明编译和打包成功，不能替代新设备上的相机/显影实测。兼容范围与已知限制见 [COMPATIBILITY.md](docs/COMPATIBILITY.md)。

@@ -1,0 +1,27 @@
+{
+  "dependencies": [
+    {
+      "name": "litert",
+      "url": "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert/1.0.1/litert-1.0.1.aar",
+      "archiveSha256": "467679820f836fe70418f01c9f6689f328f79fbf2cbabe197eab70b209b43e8d",
+      "member": "classes.jar",
+      "sha256": "009f796bd829c206f2a2f8cfe9412ba9e4ef6f9f01f8b74c87bc8d7b1d541bc8",
+      "destination": "litert.jar"
+    },
+    {
+      "name": "litert-api",
+      "url": "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert-api/1.0.1/litert-api-1.0.1.aar",
+      "archiveSha256": "b51b05d8160a9e59e5a6140a228421bd8c594f205a7a7dfa2028bfacaf5a74aa",
+      "member": "classes.jar",
+      "sha256": "f081864d7ed10a195abc2f35861599236166b66d46d0002b025333543b8523e6",
+      "destination": "litert-api.jar"
+    },
+    {
+      "name": "qnn-litert-delegate",
+      "url": "https://repo.maven.apache.org/maven2/com/qualcomm/qti/qnn-litert-delegate/2.52.0/qnn-litert-delegate-2.52.0.aar",
+      "member": "classes.jar",
+      "sha256": "aea43f5eee330ded838d9c51f2a7de3d55978a688edb8b5f3ab4af48e9524a96",
+      "destination": "qnn-litert-delegate.jar"
+    }
+  ]
+}

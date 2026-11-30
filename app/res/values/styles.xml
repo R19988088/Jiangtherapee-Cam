@@ -1,0 +1,12 @@
+<resources>
+    <style name="PrismTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#AE5135</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#F4EAD9</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/jcam_icon</item>
+        <item name="android:windowSplashScreenBackground">#F4EAD9</item>
+    </style>
+</resources>
