@@ -1,6 +1,10 @@
 # Jiangtherapee Cam · JCam
 
-[下载最新一瞬测试版 code27](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v0.14.0-instant-code27/JCam-RAW-OffLineM9.apk) · [查看发布说明](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-instant-code27) · [此前公开内测 0.14.0-beta](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-beta)
+[下载 JSR‑SF 测试版 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v0.14.0-jsr-sf-code27/JCam-JSR-SF-code27.apk) · [查看 JSR‑SF 发布说明](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-jsr-sf-code27) · [一瞬 code27 发布页](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-instant-code27)
+
+JSR‑SF 默认连拍 10 张，输出 2× RGGB DNG。倍率色差校正默认开启，高级去伪影默认关闭，开启后保留标准和去伪影两份 DNG。触摸取景画面指定对焦位置，构图线由顶部按钮控制。JSR‑SF 已在小米 14 上实测。
+
+JSR‑SF APK SHA-256：`87b704615062ebf73dfeb62fe5da0512e5e99e6bc36e4eb1d4cbd4b56a71ae9b`。
 
 code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬、JTL 本地显影及云端二瞬。原始 DNG 保留，5000K 锁定默认开启，云端功能由使用者登录自己的小米账号。
 
@@ -10,7 +14,7 @@ code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬、JTL 本地
 
 **签名区别**：code27 沿用实测研究版签名，可覆盖同签名研究版；此前公开 `0.14.0-beta` 签名不同，不能直接覆盖。请先备份应用设置等需要保留的数据再安排安装。旧公开内测的应用内更新信号保持原样。
 
-APK SHA-256：`778a1c839f75b7916ea0d4f3a0f4ba9652c426e85ff4d72f021293850927787e`。
+此前一瞬 code27 APK SHA-256：`778a1c839f75b7916ea0d4f3a0f4ba9652c426e85ff4d72f021293850927787e`。
 
 
 ## 源码
@@ -19,6 +23,7 @@ APK SHA-256：`778a1c839f75b7916ea0d4f3a0f4ba9652c426e85ff4d72f021293850927787e`
 
 - [Android 相机、图库和三模式界面](app/src/com/prismraw/camera/)
 - [M9 RAW 前后处理](m9/) · [原生移动适配](native/) · [JTL Python 实现](mobile-jtl/jtl/)
+- [JSR‑SF 移动实现及使用的 Classic 2× 模块](mobile-jsr-sf/)
 - [构建说明](BUILD.md) · [运行时与源码身份清单](source-manifest.json) · [组件声明](third_party/README.md)
 
-模型和大型运行时复用上述 code27 Release APK，逐项核对校验值。构建重编译 Java、资源和 M9 原生适配，并重新打包可编辑的 Python 实现；第三方 SDK、既有原生库和参考 Java 核心依赖按构建文档复用。
+模型和大型运行时复用此前的一瞬 code27 APK，逐项核对校验值。构建重编译 Java、资源、RAW 和 JSR‑SF 原生适配，并重新打包可编辑的 Python 实现。第三方 SDK、既有原生库和参考 Java 核心依赖按构建文档复用。

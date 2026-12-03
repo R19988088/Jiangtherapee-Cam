@@ -7,5 +7,6 @@
 - `third_party/apk-notices/` retains the notices included in the matching APK. Additional JTL runtime notices are in `mobile-jtl/jtl/notices/`.
 - LiteRT 1.0.1 and the Qualcomm QNN LiteRT delegate 2.52.0 compile-time JARs are downloaded from the pinned public artifacts in `java-dependencies.json`; their original terms remain applicable. Qualcomm binary runtime libraries are recovered from the matching release APK, not rebuilt here.
 - `reference-core/` is a separately identified binary dependency from the user-provided reference APK. It is not presented as source.
+- `mobile-jsr-sf/classic/` contains the JSR v19.2.1 Classic 2x sources and tables shipped in the JCam JSR-SF APK. The Android wrappers are in `mobile-jsr-sf/` and `native/jsr_sf_*.cpp`.
 
 Large models, compiled Python extensions and SDK binaries are intentionally obtained from the exact release APK. `source-manifest.json` records every runtime asset/library digest. `BUILD.md` states which components are rebuilt and which are reused.

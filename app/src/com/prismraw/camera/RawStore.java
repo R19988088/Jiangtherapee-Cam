@@ -123,6 +123,84 @@ final class RawStore {
             return new Saved(uri,name,meta);
         } finally { if(!published)resolver.delete(uri,null,null); }
     }
+    static Saved writeBurstFrame(Context context, JsrSfBurst batch, int index) throws Exception {
+        JsrSfBurst.Frame frame = batch.frames[index];
+        CaptureResult result = batch.results[index];
+        String name = String.format(Locale.US, "JCam_JSR_SF_%s_%02d.dng",
+            new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date()), index + 1);
+        JSONObject metadata = new JSONObject()
+            .put("name", name).put("timestampNs", batch.timestamps[index])
+            .put("width", frame.width).put("height", frame.height)
+            .put("exposureNs", result.get(CaptureResult.SENSOR_EXPOSURE_TIME))
+            .put("iso", result.get(CaptureResult.SENSOR_SENSITIVITY))
+            .put("rawUnmodified", true);
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/JCam");
+        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        ContentResolver resolver = context.getContentResolver();
+        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("无法创建连拍原片");
+        boolean published = false;
+        try {
+            metadata.put("uri", uri.toString());
+            try (OutputStream stream = resolver.openOutputStream(uri)) {
+                if (stream == null) throw new IOException("无法写入连拍原片");
+                writeBurstFrame(batch, index, stream);
+            }
+            values.clear();
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            if (resolver.update(uri, values, null, null) != 1) throw new IOException("连拍原片发布失败");
+            published = true;
+            return new Saved(uri, name, metadata);
+        } finally {
+            if (!published) resolver.delete(uri, null, null);
+        }
+    }
+    static void writeBurstFrame(JsrSfBurst batch, int index, OutputStream stream) throws Exception {
+        JsrSfBurst.Frame frame = batch.frames[index];
+        CaptureResult result = batch.results[index];
+        Integer white = result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL);
+        if (frame.format == android.graphics.ImageFormat.RAW10 && white != null && (white <= 0 || white > 1023)) {
+            throw new IOException("RAW10 白电平与传感器数据不一致");
+        }
+        try (DngCreator dng = new DngCreator(batch.characteristics, result)) {
+            dng.setOrientation(batch.orientation);
+            dng.setDescription("JCam: original Camera2 sensor capture for JSR-SF");
+            dng.writeByteBuffer(stream, new android.util.Size(frame.width, frame.height), frame.unpacked(), 0);
+        }
+    }
+
+    static Saved publishJsrSf(Context context, File[] sources, String[] names) throws Exception {
+        ContentResolver resolver = context.getContentResolver();
+        ArrayList<Uri> rows = new ArrayList<>();
+        ArrayList<ContentProviderOperation> commit = new ArrayList<>();
+        boolean published = false;
+        try {
+            for (int i = 0; i < sources.length; i++) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, names[i]);
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/JCam");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new IOException("无法创建融合 DNG");
+                rows.add(uri);
+                try (OutputStream stream = resolver.openOutputStream(uri)) {
+                    if (stream == null) throw new IOException("无法写入融合 DNG");
+                    java.nio.file.Files.copy(sources[i].toPath(), stream);
+                }
+                commit.add(ContentProviderOperation.newUpdate(uri)
+                        .withValue(MediaStore.Images.Media.IS_PENDING, 0).withExpectedCount(1).build());
+            }
+            resolver.applyBatch(MediaStore.AUTHORITY, commit);
+            published = true;
+            return new Saved(rows.get(0), names[0], new JSONObject().put("capture", "JSR-SF v19.2.1"));
+        } finally {
+            if (!published) for (Uri uri : rows) resolver.delete(uri, null, null);
+        }
+    }
     static Saved writeJpeg(Context context,Image image,CaptureResult result)throws Exception {
         if(image.getFormat()!=android.graphics.ImageFormat.JPEG)throw new IOException("不是相机 JPEG");
         String name="JCam_Instant_Source_"+System.currentTimeMillis()+".jpg";

@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <chrono>
 #include <android/bitmap.h>
 #include <libraw/libraw.h>
 #include <vector>
@@ -9,6 +10,10 @@
 #include <algorithm>
 #include <cstring>
 #include <unistd.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <thread>
+#include <omp.h>
 #include <zlib.h>
 #include <android/asset_manager_jni.h>
 #include "spektra.h"
@@ -77,7 +82,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_prismraw_camera_NativeRaw_packJxl(JNI
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_prismraw_camera_NativeRaw_open(JNIEnv*e,jclass,jint fd){try{auto*r=new Raw();try{
   std::string path="/proc/self/fd/"+std::to_string(fd);int code;if(jxldng::compressed(fd)){r->decodedTiff=jxldng::unpack(fd);code=r->lib.open_buffer(r->decodedTiff.data(),r->decodedTiff.size());}else code=r->lib.open_file(path.c_str());if(code)throw std::runtime_error(libraw_strerror(code));auto&d=r->lib.imgdata;
-  if(!d.idata.dng_version||d.idata.colors!=3||d.idata.filters<1000)throw std::runtime_error("Only Bayer DNG is supported");if(d.sizes.raw_width>12000||d.sizes.raw_height>12000||uint64_t(d.sizes.raw_width)*d.sizes.raw_height>32000000)throw std::runtime_error("DNG exceeds bounded decoder size");
+  if(!d.idata.dng_version||d.idata.colors!=3||d.idata.filters<1000)throw std::runtime_error("Only Bayer DNG is supported");
+  constexpr uint64_t maxBayerPixels=64000000; // Up to 2x on both axes from a 16 MP capture.
+  if(d.sizes.raw_width>12000||d.sizes.raw_height>12000||uint64_t(d.sizes.raw_width)*d.sizes.raw_height>maxBayerPixels)
+   throw std::runtime_error("DNG exceeds bounded decoder size");
   code=r->lib.unpack();if(code)throw std::runtime_error(libraw_strerror(code));if(!d.rawdata.raw_image)throw std::runtime_error("No integer CFA data");
   r->w=d.sizes.width;r->h=d.sizes.height;r->rw=d.sizes.raw_width;r->rh=d.sizes.raw_height;r->top=d.sizes.top_margin;r->left=d.sizes.left_margin;r->flip=d.sizes.flip;
   if(r->w<4||r->h<4)throw std::runtime_error("Invalid active area");r->opcodes();r->crc=crc32(0,0,0);for(int y=0;y<r->rh;y++)r->crc=crc32(r->crc,(Bytef*)(d.rawdata.raw_image+size_t(y)*d.sizes.raw_pitch/2),r->rw*2);
@@ -104,6 +112,124 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_prismraw_camera_NativeRaw_k14Mos
  }catch(const std::exception& x){fail(e,x);return nullptr;}
 }
 extern "C" JNIEXPORT void JNICALL Java_com_prismraw_camera_NativeRaw_close(JNIEnv*,jclass,jlong h){delete reinterpret_cast<Raw*>(h);}
+extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_jsrPreview(
+ JNIEnv* e,jclass,jint rawFd,jint lutFd,jint outputFd,jint width,jint height,jdoubleArray colorMatrix,jdouble unit) {
+ try {
+  if(width<64||height<64||((width|height)&1)||uint64_t(width)*height>64000000||
+      !colorMatrix||e->GetArrayLength(colorMatrix)!=9||!std::isfinite(unit)||unit<=0)
+   throw std::runtime_error("Invalid JSR preview size");
+  jdouble matrix[9];
+  e->GetDoubleArrayRegion(colorMatrix,0,9,matrix);
+  using Clock=std::chrono::steady_clock;
+  auto started=Clock::now();
+  struct Team {
+   int previous=omp_get_max_threads(), size=std::min(6,previous);
+   Team(){omp_set_num_threads(size);}
+   ~Team(){omp_set_num_threads(previous);}
+  } team;
+  constexpr size_t entries=65536, lutBytes=4*entries*sizeof(float);
+  using Mapping=std::unique_ptr<void,std::function<void(void*)>>;
+  auto map=[](int fd,size_t bytes,int prot,int flags){
+   auto* addr=mmap(nullptr,bytes,prot,flags,fd,0);
+   if(addr==MAP_FAILED)throw std::runtime_error("Could not map JSR preview data");
+   return Mapping(addr,[bytes](void* p){munmap(p,bytes);});
+  };
+  const size_t pixels=size_t(width)*height, outputBytes=pixels*3;
+  auto lut=map(lutFd,lutBytes,PROT_READ,MAP_PRIVATE);
+  auto input=map(rawFd,pixels*sizeof(uint16_t),PROT_READ,MAP_PRIVATE);
+  auto* raw=static_cast<const uint16_t*>(input.get());
+  auto* linear=static_cast<const float*>(lut.get());
+  auto normalized=std::unique_ptr<float[]>(new float[pixels]);
+  int readyRows=0;
+  auto waitTime=Clock::duration::zero();
+  auto prepareRows=[&](int end){
+   auto waitStart=Clock::now();
+   auto required=off_t(end)*width*sizeof(uint16_t);
+   for(;;){
+    struct stat info{};
+    if(fstat(rawFd,&info)!=0)throw std::runtime_error("Could not inspect JSR RAW stream");
+    if(static_cast<uint64_t>(info.st_size)>=required)break;
+    if(Clock::now()-waitStart>std::chrono::seconds(30))
+     throw std::runtime_error("Incomplete JSR RAW stream");
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+   }
+   waitTime+=Clock::now()-waitStart;
+   #pragma omp parallel for schedule(static)
+   for(int y=readyRows;y<end;y++){
+    const auto* phase=linear+(y&1)*2*entries;
+    size_t base=size_t(y)*width;
+    for(int x=0;x<width;x+=2){
+     normalized[base+x]=phase[raw[base+x]];
+     normalized[base+x+1]=phase[entries+raw[base+x+1]];
+    }
+   }
+   readyRows=end;
+  };
+  const unsigned cfa[2][2]={{0,1},{1,2}};
+  const bool stream = width == 8192 && height == 6144;
+  if (!stream) prepareRows(height);
+  auto rgb=amazePlanes(normalized.get(),width,height,cfa,[](int,int){return false;},
+                       stream ? std::function<void(int)>(prepareRows) : std::function<void(int)>());
+  input.reset();
+  const auto demosaiced=Clock::now();
+  auto quantize=[](float value){
+   return static_cast<uint16_t>(std::max(0.f,std::min(value,1.f))*65535.f+0.5f);
+  };
+  vector<uint32_t> hist(size_t(team.size)*entries);
+  #pragma omp parallel
+  {
+   auto* bins=hist.data()+size_t(omp_get_thread_num())*entries;
+   #pragma omp for schedule(static)
+   for(int y=0;y<height;y++){
+    size_t k=size_t(y)*width;
+    for(int x=0;x<width;x++,k++){
+     const bool measured=((y^x)&1)!=0;
+     const float value=measured?normalized[k]:rgb[pixels+k];
+     ++bins[quantize(value)];
+    }
+   }
+  }
+  double rank=.99*(pixels-1);
+  uint64_t cumulative=0, lowerRank=static_cast<uint64_t>(rank)+1, upperRank=static_cast<uint64_t>(std::ceil(rank))+1;
+  size_t lo=entries,hi=entries-1;
+  for(size_t i=0;i<entries;i++){
+   for(int thread=0;thread<team.size;thread++)cumulative+=hist[size_t(thread)*entries+i];
+   if(lo==entries&&cumulative>=lowerRank)lo=i;
+   if(cumulative>=upperRank){hi=i;break;}
+  }
+  const double p99=(lo+(hi-lo)*(rank-std::floor(rank)))*unit;
+  const double exposure=p99>0?.85/p99:1;
+  float transform[9];
+  for(int i=0;i<9;i++)transform[i]=matrix[i]*exposure;
+  vector<uint8_t> curve(entries);
+  for(size_t i=0;i<entries;i++){
+   double x=double(i)/65535;
+   curve[i]=static_cast<uint8_t>(std::lrint(255*(x<=.0031308?12.92*x:1.055*std::pow(x,1./2.4)-.055)));
+  }
+  if(ftruncate(outputFd,outputBytes)!=0)throw std::runtime_error("Could not allocate JSR preview");
+  auto output=map(outputFd,outputBytes,PROT_READ|PROT_WRITE,MAP_SHARED);
+  auto* codes=static_cast<uint8_t*>(output.get());
+  #pragma omp parallel for schedule(static)
+  for(int y=0;y<height;y++){
+   size_t k=size_t(y)*width;
+   for(int x=0;x<width;x++,k++){
+    auto* pixel=codes+3*k;
+    float camera[]={rgb[k],rgb[pixels+k],rgb[2*pixels+k]};
+    camera[cfa[y&1][x&1]]=normalized[k];
+    for(float& channel:camera)channel=quantize(channel)/65535.f;
+    for(int c=0;c<3;c++){
+     const auto* row=transform+3*c;
+     pixel[c]=curve[quantize(row[0]*camera[0]+row[1]*camera[1]+row[2]*camera[2])];
+    }
+   }
+  }
+  const auto ms=[](auto begin,auto end){return std::chrono::duration_cast<std::chrono::milliseconds>(end-begin).count();};
+  auto detail="librtprocess-amaze-fp32-"+std::to_string(team.size)+"t demosaicMs="+
+              std::to_string(ms(started,demosaiced))+" waitRowsMs="+std::to_string(ms(started,started+waitTime))+
+              " colorMs="+std::to_string(ms(demosaiced,Clock::now()));
+  return e->NewStringUTF(detail.c_str());
+ }catch(const std::exception& x){fail(e,x);return nullptr;}
+}
 extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_metadata(JNIEnv*e,jclass,jlong h){auto*r=(Raw*)h;auto&d=r->lib.imgdata;std::ostringstream o;o.precision(10);o<<"{\"width\":"<<r->w<<",\"height\":"<<r->h<<",\"flip\":"<<r->flip<<",\"crc32\":"<<r->crc<<",\"gainMaps\":"<<r->gains.size()<<",\"white\":"<<d.color.dng_levels.dng_whitelevel[0]<<",\"neutral\":[";for(int i=0;i<3;i++)o<<(i?",":"")<<d.color.dng_levels.asshotneutral[i];o<<"],\"analog\":[";for(int i=0;i<3;i++)o<<(i?",":"")<<d.color.dng_levels.analogbalance[i];o<<"],\"profiles\":[";
  for(int p=0;p<2;p++){auto&c=d.color.dng_color[p];o<<(p?",":"")<<"{\"illuminant\":"<<c.illuminant;for(int k=0;k<3;k++){o<<",\""<<(k==0?"color":k==1?"forward":"calibration")<<"\":[";for(int i=0;i<3;i++)for(int j=0;j<3;j++)o<<(i||j?",":"")<<(k==0?c.colormatrix[i][j]:k==1?c.forwardmatrix[i][j]:c.calibration[i][j]);o<<"]";}o<<"}";}o<<"]}";return e->NewStringUTF(o.str().c_str());}
 extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_greenAudit(JNIEnv*e,jclass,jlong h){try{auto*r=(Raw*)h;vector<float>before;for(int i=0;i<4096;i++){int y=(i*131+7)%r->h,x=(i*197+11)%r->w;before.push_back(r->channel(y,x,1));}auto*raw=r->lib.imgdata.rawdata.raw_image;int stride=r->lib.imgdata.sizes.raw_pitch/2;vector<unsigned short>old;old.reserve(size_t(r->w)*r->h/2);

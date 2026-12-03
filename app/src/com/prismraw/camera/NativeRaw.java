@@ -15,6 +15,7 @@ final class NativeRaw {
  static native String spectralStats();
  static native String spectralTiming();
  static native void linearPreview(long handle,Bitmap bitmap) throws java.io.IOException;
+ static native String jsrPreview(int rawFd,int lutFd,int outputFd,int width,int height,double[] matrix,double unit) throws java.io.IOException;
  static native void render(long handle,Bitmap target,double[] matrix,double[] params,int mode,float[] film,double[] srgb,boolean full) throws java.io.IOException;
  static native void close(long handle);
  static void spectral(long handle,android.content.res.AssetManager assets,Bitmap target,double[] cameraToEngine,double[] engineToSrgb,int stock,double exposure,double grain,double halation,boolean scanFilm,boolean full,boolean accelerated,Cancellation cancellation) throws java.io.IOException{
