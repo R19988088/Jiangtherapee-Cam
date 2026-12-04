@@ -93,7 +93,8 @@ def write_container(dest, pixels, shape, jpeg, lut, gain, ref, spec):
     for code, value in ((33434, spec.get('exposureNs', 0)/1e9), (33437, spec.get('aperture', 0))):
         if value > 0:
             tags.append((code, 5, 1, profile.to_rational([value]), True))
-    raw_tags = [(33421, 3, 2, (2, 2), True), (33422, 1, 4, (0, 1, 1, 2), True),
+    phase = tuple('RGB'.index(color) for color in ref.cfa)
+    raw_tags = [(33421, 3, 2, (2, 2), True), (33422, 1, 4, phase, True),
                 (50710, 1, 3, (0, 1, 2), True), (50711, 3, 1, 1, True),
                 (50714, 3, 1, 0, True), (50717, 4, 1, 65535, True)]
     # tifffile 2025.5.10 looks up a compressor even for a pre-encoded JPEG strip.
@@ -114,12 +115,15 @@ def write_container(dest, pixels, shape, jpeg, lut, gain, ref, spec):
         raw = main.pages[0]
         if main.shape != (h,w,3) or not main.is_reduced or main.compression != 7 or main.databytecounts != (len(jpeg),):
             raise ValueError('Invalid JSR JPEG preview IFD')
-        if raw.shape != shape or raw.photometric != 32803 or tuple(raw.tags[33422].value) != (0,1,1,2):
+        if raw.shape != shape or raw.photometric != 32803 or tuple(raw.tags[33422].value) != phase:
             raise ValueError('Invalid JSR CFA SubIFD')
     with Reader(dest) as f:
         data = f.raw_image_visible
         if data is None or data.shape != shape:
             raise ValueError('Merged DNG does not decode as native Bayer')
+        decoded_cfa = tuple(chr(f.color_desc[int(i)]) for i in f.raw_pattern.flat)
+        if decoded_cfa != ref.cfa:
+            raise ValueError('Merged DNG CFA does not match source CFA')
         for y in range(0, h, 128):
             if not np.array_equal(data[y:y+128], quantize(mosaic[y:y+128])):
                 raise ValueError(f'Merged DNG Bayer mismatch near row {y}')
@@ -130,14 +134,14 @@ def prepare_export(job, source, shape, ref):
     wb = np.asarray(profile.ASN, np.float32)
     wb = wb[1]/wb
     wb_max = float(wb.max())
-    phase = [0, 1, 1, 2]
+    phase = ['RGB'.index(color) for color in ref.cfa]
     linear = lut.astype('f')*(wb[phase, None]/(65535*wb_max))
     linear.astype('<f4').tofile(job/'preview-lut.f32')
     request = job/'preview-request.json'
     pending = request.with_suffix('.tmp')
     matrix = profile.thumbnail_matrix(profile)*(wb_max/wb)[None, :]
     pending.write_text(json.dumps(dict(width=shape[1], height=shape[0], matrix=matrix.ravel().tolist(),
-                                       unit=wb_max/65535)), encoding='utf8')
+                                       unit=wb_max/65535, redPhase=ref.cfa.index('R'))), encoding='utf8')
     pending.replace(request)
     return lut, gain
 

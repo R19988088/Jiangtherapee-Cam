@@ -278,7 +278,7 @@ int main(int argc, char** argv) {
             uniform[8] = y;
             uniform[9] = rows;
             if (advanced && nativeMotion) {
-                const uint32_t band = uniform[6] / 2;
+                const uint32_t band = (reverse ? h2 - uniform[6] - uniform[7] : uniform[6]) / 2;
                 const uint32_t firstRow = band > 14 ? band - 14 : 0;
                 const uint32_t lastRow = std::min(height, band + uniform[7]/2 + 14);
                 const size_t pitch = 2ull * width;

@@ -113,11 +113,12 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_prismraw_camera_NativeRaw_k14Mos
 }
 extern "C" JNIEXPORT void JNICALL Java_com_prismraw_camera_NativeRaw_close(JNIEnv*,jclass,jlong h){delete reinterpret_cast<Raw*>(h);}
 extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_jsrPreview(
- JNIEnv* e,jclass,jint rawFd,jint lutFd,jint outputFd,jint width,jint height,jdoubleArray colorMatrix,jdouble unit) {
+ JNIEnv* e,jclass,jint rawFd,jint lutFd,jint outputFd,jint width,jint height,jint redPhase,jdoubleArray colorMatrix,jdouble unit) {
  try {
   if(width<64||height<64||((width|height)&1)||uint64_t(width)*height>64000000||
       !colorMatrix||e->GetArrayLength(colorMatrix)!=9||!std::isfinite(unit)||unit<=0)
    throw std::runtime_error("Invalid JSR preview size");
+  if(redPhase<0||redPhase>3)throw std::runtime_error("Invalid JSR preview CFA");
   jdouble matrix[9];
   e->GetDoubleArrayRegion(colorMatrix,0,9,matrix);
   using Clock=std::chrono::steady_clock;
@@ -165,7 +166,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_jsrPrevi
    }
    readyRows=end;
   };
-  const unsigned cfa[2][2]={{0,1},{1,2}};
+  unsigned cfa[2][2];
+  for(int y=0;y<2;y++)for(int x=0;x<2;x++)cfa[y][x]=neural::channel(x,y,redPhase&1,redPhase>>1);
   const bool stream = width == 8192 && height == 6144;
   if (!stream) prepareRows(height);
   auto rgb=amazePlanes(normalized.get(),width,height,cfa,[](int,int){return false;},
@@ -183,7 +185,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_jsrPrevi
    for(int y=0;y<height;y++){
     size_t k=size_t(y)*width;
     for(int x=0;x<width;x++,k++){
-     const bool measured=((y^x)&1)!=0;
+     const bool measured=cfa[y&1][x&1]==1;
      const float value=measured?normalized[k]:rgb[pixels+k];
      ++bins[quantize(value)];
     }

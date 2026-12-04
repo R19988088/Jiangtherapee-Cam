@@ -100,9 +100,11 @@ def read_frame(path, target, reference_codes=None):
         if pixels is None or pixels.shape != target.shape:
             raise ValueError('RAW 的 Bayer 格式或有效尺寸不一致')
         phases = raw.raw_pattern
-        colors = [chr(raw.color_desc[int(i)]) for i in phases.flat]
-        if colors != list('RGGB'):
-            raise ValueError('JSR-SF 需要 RGGB 原片')
+        if phases is None or phases.shape != (2, 2):
+            raise ValueError('JSR-SF 需要 2×2 Bayer 原片')
+        cfa = tuple(chr(raw.color_desc[int(i)]) for i in phases.flat)
+        if ''.join(cfa) not in ('RGGB', 'BGGR', 'GRBG', 'GBRG'):
+            raise ValueError(f'JSR-SF 不支持此 CFA 排列（{"".join(cfa)}）')
         black = np.take(raw.black_level_per_channel, phases).ravel()
         white = raw.camera_white_level_per_channel or [raw.white_level] * 4
         white = np.take(white, phases).ravel()
@@ -117,12 +119,15 @@ def read_frame(path, target, reference_codes=None):
         peak = copy_sensor(pixels, target, sensor_luts(black, span), span)
         if reference_codes is not None:
             shift = max(0, int(max(white)).bit_length() - 14)
-            for y in range(0, pixels.shape[0], 128):
-                (np.minimum(pixels[y:y+128] >> shift, 16383) & 0xfffc).astype('<u2').tofile(reference_codes)
+            # The native motion kernels read this reference in red-first coordinates.
+            ry, rx = divmod(cfa.index('R'), 2)
+            canonical = pixels[::1-2*ry, ::1-2*rx]
+            for y in range(0, canonical.shape[0], 128):
+                (np.minimum(canonical[y:y+128] >> shift, 16383) & 0xfffc).astype('<u2').tofile(reference_codes)
     with tifffile.TiffFile(path) as container:
         tags = container.pages[0].tags
         orientation = int(tags[274].value) if 274 in tags else 1
-    return SimpleNamespace(black=black, white=white, span=span, wb=wb, peak=peak, orientation=orientation)
+    return SimpleNamespace(cfa=cfa, black=black, white=white, span=span, wb=wb, peak=peak, orientation=orientation)
 
 
 def sensor_luts(black, span):
@@ -162,8 +167,11 @@ def prepare_guides(path, metas, tables, d, valid, shot, read, vst_scale, w, h, g
     slope = vst_scale * shot / (2. * root)
     energy = np.square(tables.k_gauss5x5 / 256.).sum()
     wb = np.stack([m.wb for m in metas])
+    cfa = metas[0].cfa
+    r, b = cfa.index('R'), cfa.index('B')
+    g0, g1 = (i for i, color in enumerate(cfa) if color == 'G')
     def variance_by_color(phase):
-        rgb = np.stack((phase[:, 0], phase[:, 1]+phase[:, 2], phase[:, 3]), axis=1)
+        rgb = np.stack((phase[:, r], phase[:, g0]+phase[:, g1], phase[:, b]), axis=1)
         return (rgb + rgb[0])[:, None, :]
     variance = variance_by_color(shot * wb) * linear[None, :, None] + variance_by_color(read * wb**2)
     noise = np.rint(np.minimum(np.sqrt(variance*energy) * slope[None, :, None], 8192.)*256)
@@ -177,9 +185,10 @@ def prepare_guides(path, metas, tables, d, valid, shot, read, vst_scale, w, h, g
         d.get('minY_alpha', 64), d['hheld_flag_max'],
     ]
     rank = min(3, max(0, min(int(d.get('lmdet_mvdet_minframe_th', 4)), max(1, sum(valid[1:]))) - 1))
+    channels = r | (b << 2) | (g0 << 4) | (g1 << 6)
     with path.open('wb') as f:
         for i, m in enumerate(metas):
-            f.write(struct.pack('<8I4f4I', w//2, h//2, len(metas), i, gx, gy, 156, rank, *m.wb, 0, 0, 0, 0))
+            f.write(struct.pack('<8I4f4I', w//2, h//2, len(metas), i, gx, gy, channels, rank, *m.wb, 0, 0, 0, 0))
         np.concatenate((tables.vst_table_4096, tables.k_gauss5x5.ravel(), tables.k_wbm_3x3.ravel(),
                         params, noise.ravel())).astype('<i4').tofile(f)
 
@@ -216,6 +225,9 @@ def make_fixture(fixture, paths, spec, lib):
         metas = [ref] * n
     else:
         metas = [ref, *(read_frame(p, target) for p, target in zip(paths[1:], frames[1:]))]
+        if any(m.cfa != ref.cfa for m in metas[1:]):
+            raise ValueError('连拍原片的 Bayer 排列不一致')
+    print(f'JSR_CFA {"".join(ref.cfa)}', flush=True)
     work_white = int(min(16383, min(ref.span)))
     for pixels, meta in zip(frames, metas):
         for i in np.flatnonzero(meta.span != work_white):
@@ -239,7 +251,8 @@ def make_fixture(fixture, paths, spec, lib):
     cv2.setNumThreads(2)
     a = monotonic()
     reg_metas = [SimpleNamespace(ob_rggb_14b=(0,)*4,
-                  wb_rggb_q8=(round(256*m.wb[0]), 256, 256, round(256*m.wb[3]))) for m in metas]
+                  wb_rggb_q8=tuple(256 if color == 'G' else round(256*gain)
+                                   for color, gain in zip(m.cfa, m.wb))) for m in metas]
     times = dict(plane=0., coarse=0., blocks=0.)
     plane, coarse, match = stage.registration_plane, stage.global_costs, stage.match_blocks
     native_plane = native.jsr_registration_plane
@@ -274,7 +287,7 @@ def make_fixture(fixture, paths, spec, lib):
     with ThreadPoolExecutor(max_workers=2) as workers:
         if spec.get('tca', False):
             fit = tca_estimator(native)
-            tca_task = workers.submit(fit, frames[0], dict(cfa=list('RGGB'), wb=ref.wb, span=ref.span,
+            tca_task = workers.submit(fit, frames[0], dict(cfa=ref.cfa, wb=ref.wb, span=ref.span,
                                                            working_white=work_white), tables, True)
         else:
             tca_task = None
@@ -311,8 +324,11 @@ def make_fixture(fixture, paths, spec, lib):
     del frames
     gain = (int(max(ref.white)) - ref.black) / work_white
     lut = tables.get_gauss_lut(d['syn16_sigma'])
+    red, blue, green = (ref.cfa.index(color) for color in 'RBG')
+    green_parity = (green >> 1) ^ (green & 1)
+    cfa_info = red | (blue << 2) | (green_parity << 4)
     uniform = struct.pack('<10IfI12f', w, h, n, 0, gx, gy, 0, 0, 0, 0,
-                          float(np.flatnonzero(lut)[-1] + 1), 28,
+                          float(np.flatnonzero(lut)[-1] + 1), cfa_info,
                           work_white, work_white, work_white, 0., *ref.black, *gain)
     table = np.zeros(352 + n, '<i4')
     table[:256], table[352:] = lut, valid
@@ -330,7 +346,7 @@ def make_fixture(fixture, paths, spec, lib):
         clip, post = (d[key + '.' + phase] for key in ('hheld_Ghpf_clip', 'hheld_Ghpf_clip_post'))
         table[start+1:start+9] = [d['hheld_Ghpf_gain.'+phase], d['hheld_Ghpf_coreth.'+phase], -clip, clip,
                                   d['hheld_post_ap_gain.'+phase], d['hheld_Gpost_coreth.'+phase], -post, post]
-    ob, wb, inverse, scale, lo, hi = input_codes(dict(cfa=list('RGGB'), black=ref.black, white=ref.white,
+    ob, wb, inverse, scale, lo, hi = input_codes(dict(cfa=ref.cfa, black=ref.black, white=ref.white,
                                                     wb=ref.wb, working_white=work_white), d)
     table[304:311] = [*motion_ratios(wb), d['hheld_RGBG_core1'], d['hheld_RGBG_shiftr'],
                       d['hheld_rawbuf_h_gain.RB'], d['hheld_rawbuf_coreth.RB'], d['hheld_rawbuf_h_clip.RB']]

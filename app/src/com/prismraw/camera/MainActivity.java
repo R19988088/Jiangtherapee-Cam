@@ -324,6 +324,9 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             items.addView(key,new LinearLayout.LayoutParams(-1,dp(48)));
         }
         if(captureMode==JSR_SF){
+            TextView holdingHint = Ui.text(this, "请手持拍摄，勿使用三脚架", 12, Ui.FOREGROUND);
+            holdingHint.setPadding(dp(12), dp(4), dp(12), dp(8));
+            items.addView(holdingHint);
             SharedPreferences prefs = getSharedPreferences("preferences", 0);
             Switch tca = jsrSfSwitch(items, "倍率色差校正", prefs.getBoolean("jsrSfTca", true));
             tca.setOnCheckedChangeListener((button, on) -> prefs.edit().putBoolean("jsrSfTca", on).apply());

@@ -1,10 +1,10 @@
 # Jiangtherapee Cam · JCam
 
-[下载 JSR‑SF 测试版 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v0.14.0-jsr-sf-code27/JCam-JSR-SF-code27.apk) · [查看 JSR‑SF 发布说明](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-jsr-sf-code27) · [一瞬 code27 发布页](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-instant-code27)
+[下载 JSR‑SF 测试版 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v0.14.0-jsr-sf-bayer-code27/JCam-code27-signed.apk) · [查看 JSR‑SF 发布说明](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-jsr-sf-bayer-code27) · [一瞬 code27 发布页](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-instant-code27)
 
-JSR‑SF 默认连拍 10 张，输出 2× RGGB DNG。倍率色差校正默认开启，高级去伪影默认关闭，开启后保留标准和去伪影两份 DNG。触摸取景画面指定对焦位置，构图线由顶部按钮控制。JSR‑SF 已在小米 14 上实测。
+JSR‑SF 默认连拍 10 张，输出 2× Bayer DNG，保留原片的 RGGB、BGGR、GRBG 或 GBRG 排列。启用模式时，顶部菜单提示「请手持拍摄，勿使用三脚架」。倍率色差校正默认开启，高级去伪影默认关闭，开启后保留标准和去伪影两份 DNG。触摸取景画面指定对焦位置，构图线由顶部按钮控制。JSR‑SF 已在小米 14 上实测。
 
-JSR‑SF APK SHA-256：`87b704615062ebf73dfeb62fe5da0512e5e99e6bc36e4eb1d4cbd4b56a71ae9b`。
+JSR‑SF APK SHA-256：`6ad748d4ebfc748e75ef0f798afa834ed7c7f4b1750f091730cb9c6ce844075c`。
 
 code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬、JTL 本地显影及云端二瞬。原始 DNG 保留，5000K 锁定默认开启，云端功能由使用者登录自己的小米账号。
 

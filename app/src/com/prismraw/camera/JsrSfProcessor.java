@@ -119,6 +119,7 @@ final class JsrSfProcessor {
     private static void renderPreviews(File job, File request, boolean dual, Process engine, long deadline) throws Exception {
         JSONObject shape = new JSONObject(new String(Files.readAllBytes(request.toPath()), StandardCharsets.UTF_8));
         int width = shape.getInt("width"), height = shape.getInt("height");
+        int redPhase = shape.getInt("redPhase");
         double[] matrix = new double[9];
         for (int i = 0; i < matrix.length; i++) matrix[i] = shape.getJSONArray("matrix").getDouble(i);
         double unit = shape.getDouble("unit");
@@ -135,7 +136,7 @@ final class JsrSfProcessor {
                  ParcelFileDescriptor lut = ParcelFileDescriptor.open(new File(job, "preview-lut.f32"), ParcelFileDescriptor.MODE_READ_ONLY);
                  ParcelFileDescriptor out = ParcelFileDescriptor.open(staging, ParcelFileDescriptor.MODE_CREATE |
                          ParcelFileDescriptor.MODE_TRUNCATE | ParcelFileDescriptor.MODE_READ_WRITE)) {
-                backend = NativeRaw.jsrPreview(raw.getFd(), lut.getFd(), out.getFd(), width, height, matrix, unit);
+                backend = NativeRaw.jsrPreview(raw.getFd(), lut.getFd(), out.getFd(), width, height, redPhase, matrix, unit);
             }
             Files.move(staging.toPath(), new File(job, variant + ".rgb").toPath());
             Log.i("JCamJsrSf", "JSR_STAGE preview_" + variant + "Ms=" + (SystemClock.elapsedRealtime()-started) + " backend=" + backend);
