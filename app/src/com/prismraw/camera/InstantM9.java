@@ -52,7 +52,32 @@ final class InstantM9 {
  static void attachProfile(Context c,File jpeg)throws Exception{
   byte[] image=Files.readAllBytes(jpeg.toPath()),profile;try(InputStream in=c.getAssets().open("instant-m9-display-p3.icc");ByteArrayOutputStream out=new ByteArrayOutputStream()){pipe(in,out);profile=out.toByteArray();}
   if(image.length<4||(image[0]&255)!=255||(image[1]&255)!=216||profile.length>65000)throw new IOException("Invalid Leica JPEG/profile");
-  File temp=new File(jpeg.getParentFile(),"m9-profile.partial.jpg");try(DataOutputStream out=new DataOutputStream(new FileOutputStream(temp))){out.write(image,0,2);out.writeShort(0xffe2);out.writeShort(profile.length+16);out.write("ICC_PROFILE\u0000".getBytes(StandardCharsets.US_ASCII));out.writeByte(1);out.writeByte(1);out.write(profile);out.write(image,2,image.length-2);}
-  Files.move(temp.toPath(),jpeg.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  byte[] signature="ICC_PROFILE\u0000".getBytes(StandardCharsets.US_ASCII);
+  File temp=new File(jpeg.getParentFile(),"m9-profile.partial.jpg");
+  try{
+   try(DataOutputStream out=new DataOutputStream(new FileOutputStream(temp))){
+    out.write(image,0,2);out.writeShort(0xffe2);out.writeShort(profile.length+16);
+    out.write(signature);out.writeByte(1);out.writeByte(1);out.write(profile);
+    int pos=2;
+    while(pos<image.length){
+     int start=pos;
+     if((image[pos++]&255)!=255)throw new IOException("Invalid JPEG marker");
+     while(pos<image.length&&(image[pos]&255)==255)pos++;
+     if(pos>=image.length)throw new IOException("Truncated JPEG marker");
+     int marker=image[pos++]&255;
+     if(marker==0xda||marker==0xd9){pos=start;break;}
+     if(marker==0x01){out.write(image,start,pos-start);continue;}
+     if(pos+2>image.length)throw new IOException("Truncated JPEG segment");
+     int length=((image[pos]&255)<<8)|(image[pos+1]&255);
+     int end=pos+length;
+     if(length<2||end>image.length)throw new IOException("Invalid JPEG segment length");
+     boolean oldIcc=marker==0xe2&&length>=16&&Arrays.equals(signature,Arrays.copyOfRange(image,pos+2,pos+2+signature.length));
+     if(!oldIcc)out.write(image,start,end-start);
+     pos=end;
+    }
+    out.write(image,pos,image.length-pos);
+   }
+   Files.move(temp.toPath(),jpeg.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  }finally{Files.deleteIfExists(temp.toPath());}
  }
 }
