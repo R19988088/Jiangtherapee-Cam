@@ -78,6 +78,10 @@ def main():
  jsr_native={name:args.out/name for name in ('libJCamJsrMatch.so','libJCamJsrSf.so')}
  jsr_native['libwgpu_native.so']=k14/'lib/libwgpu_native.so'
  cc=exe(toolchain,'clang++')
+ meter=ROOT/'native/darktable/auto_exposure.c'
+ jsr_native['libJCamDarktableAE.so']=args.out/'libJCamDarktableAE.so'
+ run(exe(toolchain,'clang'),'--target=aarch64-linux-android29','-std=c11','-O3','-ffp-contract=off',
+     '-shared','-fPIC','-Wl,-z,max-page-size=16384',meter,'-o',jsr_native['libJCamDarktableAE.so'],'-lm')
  arm=['--target=aarch64-linux-android29','-std=c++17','-O3','-ffp-contract=off','-static-libstdc++','-Wl,-z,max-page-size=16384']
  run(cc,*arm,'-fPIC','-shared',ROOT/'native/jsr_sf_match.cpp',ROOT/'native/jsr_sf_tca.cpp',
      ROOT/'native/jsr_sf_registration.cpp','-o',jsr_native['libJCamJsrMatch.so'])
@@ -136,6 +140,8 @@ def main():
    if hashlib.sha256(data).hexdigest()!=spec['runtimeEntries'][name]['sha256']:changed[name]=hashlib.sha256(data).hexdigest()
   for name,f in local_assets.items():z.write(f,name)
   z.write(jsr_zip,'assets/jsr-sf-runtime.zip')
+  z.write(meter,'assets/third-party/darktable/auto_exposure.c')
+  z.write(ROOT/'LICENSE','assets/third-party/darktable/COPYING')
   if args.turbojpeg_lib:
    z.write(args.turbojpeg_source/'LICENSE.md','assets/third-party/libjpeg-turbo-LICENSE.md')
   for name,f in jsr_native.items():z.write(f,'lib/arm64-v8a/'+name,compress_type=zipfile.ZIP_STORED)

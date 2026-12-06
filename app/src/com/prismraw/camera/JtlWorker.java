@@ -59,7 +59,7 @@ final class JtlWorker implements AutoCloseable {
     static synchronized File install(Context app)throws Exception{
         File base=app.getNoBackupFilesDir(), target=new File(base,"jtl-103-r8-wb"), staging=new File(base,"jtl-103-installing");
         File generation=new File(target,"library-dir"); String libDir=app.getApplicationInfo().nativeLibraryDir;
-        String runtimeVersion="linear-highlight-1\n"+libDir;
+        String runtimeVersion="highlight-2\n"+libDir;
         if(generation.isFile()&&runtimeVersion.equals(new String(Files.readAllBytes(generation.toPath()),StandardCharsets.UTF_8)))return target;
         remove(target);
         remove(staging); if(!staging.mkdir())throw new IOException("无法准备本机显影组件");
@@ -98,7 +98,7 @@ final class JtlWorker implements AutoCloseable {
             String lib=app.getApplicationInfo().nativeLibraryDir;
             ProcessBuilder pb=new ProcessBuilder(lib+"/libjtlrunner.so","-BusS",runtime+"/jtl/mobile.py",input.getPath()).directory(job);
             Map<String,String> env=pb.environment();env.put("LD_LIBRARY_PATH",lib+":"+runtime+"/links");env.put("JTL_LIB",lib);env.put("JTL_INITIAL_PROFILE",initialProfile);env.put("PYTHONHOME",runtime.getPath());env.put("PYTHONPATH",runtime+"/stdlib.zip:"+runtime+"/python:"+runtime+"/jtl");env.put("HOME",job.getPath());env.put("TMPDIR",job.getPath());env.put("OPENBLAS_NUM_THREADS","1");
-            File cache=new File(app.getCacheDir(),"jtl-preview-v1");cache.mkdirs();env.put("JTL_PREVIEW_CACHE",new File(cache,hash+".npz").getPath());
+            File cache=new File(app.getCacheDir(),"jtl-preview-v2");cache.mkdirs();env.put("JTL_PREVIEW_CACHE",new File(cache,hash+".npz").getPath());
             pb.redirectError(new File(job,"engine.log"));synchronized(this){if(closed)return;process=pb.start();writer=new BufferedWriter(new OutputStreamWriter(process.getOutputStream(),StandardCharsets.UTF_8));}
             try(BufferedReader lines=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){String line;while(!closed&&(line=lines.readLine())!=null){
                 JSONObject e=new JSONObject(line);String type=e.optString("event");Bitmap frame=decode(e,"file"),original=decode(e,"source");

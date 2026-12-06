@@ -34,9 +34,12 @@ class RenderCalibration {
     }
 
 public:
+    RenderCalibration(unsigned width, unsigned height, const std::array<int, 4>& cfa, float fallback)
+        : exposure(fallback), width(width), height(height), cfa(cfa) {}
+
     RenderCalibration(const std::string& path, unsigned width, unsigned height,
                       const std::array<int, 4>& cfa, float fallback)
-        : width(width), height(height), cfa(cfa), exposure(fallback) {
+        : RenderCalibration(width, height, cfa, fallback) {
         std::ifstream input(path, std::ios::binary);
         if (!input) return;
         std::vector<uint8_t> data((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
@@ -66,29 +69,36 @@ public:
                 !std::isfinite(sy) || !std::isfinite(sx) || !std::isfinite(oy) || !std::isfinite(ox) ||
                 sy <= 0. || sx <= 0. || maps[2*y+x].rows)
                 throw std::runtime_error("Invalid N7 lens shading geometry");
-            auto& map = maps[2*y+x];
-            map.rows = rows;
-            map.spacing = sy;
-            map.origin = oy;
-            map.horizontal.resize(size_t(rows)*width);
-            for (unsigned row = 0; row < rows; ++row) {
-                std::vector<float> values(cols);
-                for (unsigned col = 0; col < cols; ++col) {
-                    const float value = bigEndian<float>(body+76+4*(row*cols+col));
-                    if (!std::isfinite(value) || value <= 0.f || value > 64.f)
-                        throw std::runtime_error("Invalid N7 lens shading gain");
-                    values[col] = value;
-                }
-                for (unsigned col = 0; col < width; ++col) {
-                    const double pos = std::clamp((((col+.5)/width)-ox)/sx, 0., double(cols-1));
-                    const unsigned left = unsigned(pos), right = std::min(left+1, cols-1);
-                    map.horizontal[size_t(row)*width+col] = values[left]+(values[right]-values[left])*float(pos-left);
-                }
+            std::vector<float> values(size_t(rows)*cols);
+            for (size_t i = 0; i < values.size(); ++i) {
+                const float value = bigEndian<float>(body+76+4*i);
+                if (!std::isfinite(value) || value <= 0.f || value > 64.f)
+                    throw std::runtime_error("Invalid N7 lens shading gain");
+                values[i] = value;
             }
+            addMap(2*y+x,rows,cols,sy,sx,oy,ox,values);
             offset += bytes;
         }
         if (offset != data.size()) throw std::runtime_error("Unexpected N7 lens shading bytes");
-        mapCount = 4;
+    }
+
+    void addMap(unsigned phase, unsigned rows, unsigned cols, double sy, double sx,
+                double oy, double ox, const std::vector<float>& values) {
+        auto& map = maps[phase];
+        map.rows = rows;
+        map.spacing = sy;
+        map.origin = oy;
+        map.horizontal.resize(size_t(rows)*width);
+        for (unsigned col = 0; col < width; ++col) {
+            const double pos = std::clamp((((col+.5)/width)-ox)/sx, 0., double(cols-1));
+            const unsigned left = unsigned(pos), right = std::min(left+1, cols-1);
+            const float fraction = float(pos-left);
+            for (unsigned row = 0; row < rows; ++row) {
+                const float* points = values.data()+size_t(row)*cols;
+                map.horizontal[size_t(row)*width+col] = points[left]+(points[right]-points[left])*fraction;
+            }
+        }
+        ++mapCount;
     }
 
     void gains(unsigned y, unsigned first, unsigned count, std::vector<std::array<float, 3>>& output) const {

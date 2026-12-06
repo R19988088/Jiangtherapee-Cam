@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <thread>
 #include <omp.h>
+#include <dlfcn.h>
 #include <zlib.h>
 #include <android/asset_manager_jni.h>
 #include "spektra.h"
@@ -21,6 +22,8 @@
 #include "neural_decode.hpp"
 #include "amaze.hpp"
 #include "compact_android.hpp"
+#include "../n7_preview.hpp"
+#include "../n7_render.hpp"
 using std::vector;
 static void fail(JNIEnv*e,const std::exception&x){e->ThrowNew(e->FindClass("java/io/IOException"),x.what());}
 static uint32_t be32(const unsigned char*p){return uint32_t(p[0])<<24|uint32_t(p[1])<<16|uint32_t(p[2])<<8|p[3];}
@@ -102,10 +105,13 @@ struct Raw {
   const auto code=lib.imgdata.rawdata.raw_image[size_t(yy)*(lib.imgdata.sizes.raw_pitch/2)+xx];
   float v=(code-black)/(white-black);
   if(censor){*censor=code>=white?1:code==0?2:0;return v;}
-  for(auto&g:gains)if(y>=g.top&&y<g.bottom&&x>=g.left&&x<g.right&&(y-g.top)%g.rp==0&&(x-g.left)%g.cp==0){
+  return applyLensGain(y,x,v);
+ }
+ float applyLensGain(int y,int x,float value=1.f) const {
+  for(const auto&g:gains)if(y>=g.top&&y<g.bottom&&x>=g.left&&x<g.right&&(y-g.top)%g.rp==0&&(x-g.left)%g.cp==0){
    double gx=std::clamp(((x+.5)/w-g.ox)/g.sx,0.,double(g.w-1)),gy=std::clamp(((y+.5)/h-g.oy)/g.sy,0.,double(g.h-1));int ix=int(gx),iy=int(gy),jx=std::min(ix+1,g.w-1),jy=std::min(iy+1,g.h-1);float a=gx-ix,b=gy-iy;
-   v*=((1-a)*g.data[iy*g.w+ix]+a*g.data[iy*g.w+jx])*(1-b)+((1-a)*g.data[jy*g.w+ix]+a*g.data[jy*g.w+jx])*b;
-  }return v;
+   value*=((1-a)*g.data[iy*g.w+ix]+a*g.data[iy*g.w+jx])*(1-b)+((1-a)*g.data[jy*g.w+ix]+a*g.data[jy*g.w+jx])*b;
+  }return value;
  }
  float channel(int y,int x,int c){
   if(!cameraRgb.empty())return cameraRgb[(size_t(y)*w+x)*3+c];
@@ -502,6 +508,130 @@ extern "C" JNIEXPORT void JNICALL Java_com_prismraw_camera_NativeRaw_render(JNIE
  for(int y=0;y<h;y++)for(int x=0;x<w;x++){float c[3],o[3];if(full){if(mode==2){c[0]=c[2]=0;c[1]=r->channel(y,x,1);}else for(int k=0;k<3;k++)c[k]=r->channel(y,x,k);}else memcpy(c,&r->preview[(size_t(y)*w+x)*3],12);process(c,m,p,mode,t.empty()?nullptr:t.data(),s,o,n==103?p+6:nullptr);int dx=x,dy=y;if(r->flip==6){dx=h-1-y;dy=x;}else if(r->flip==5){dx=y;dy=w-1-x;}else if(r->flip==3){dx=w-1-x;dy=h-1-y;}storeRgb(pixels,info,dx,dy,o);}
  AndroidBitmap_unlockPixels(e,bitmap);pixels=nullptr;
  }catch(const std::exception&x){if(pixels)AndroidBitmap_unlockPixels(e,bitmap);fail(e,x);}}
+
+namespace {
+
+float captureMeter(Raw& raw, const unsigned (&cfa)[2][2], const double* cameraToSrgb, bool shade) {
+ constexpr float srgbToRec2020[9]={.6274039f,.3292830f,.0433131f,.0690973f,.9195404f,.0113623f,.0163914f,.0880133f,.8955953f};
+ const int stepX=2*std::max(1,raw.w/256), stepY=2*std::max(1,raw.h/192);
+ const int cols=1+(raw.w-2)/stepX, rows=1+(raw.h-2)/stepY;
+ vector<float> rgba(size_t(cols)*rows*4);
+ for(int row=0;row<rows;row++)for(int col=0;col<cols;col++){
+  float camera[3]={}, srgb[3];
+  for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
+   const auto c=cfa[dy][dx];
+   uint8_t censor;
+   camera[c]+=raw.sample(row*stepY+dy,col*stepX+dx,shade?nullptr:&censor)*(c==1?.5f:1.f);
+  }
+  mul(cameraToSrgb,camera,srgb);
+  auto* pixel=rgba.data()+4*(size_t(row)*cols+col);
+  for(int c=0;c<3;c++){
+   const auto* m=srgbToRec2020+3*c;
+   pixel[c]=m[0]*srgb[0]+m[1]*srgb[1]+m[2]*srgb[2];
+  }
+ }
+ static void* library=dlopen("libJCamDarktableAE.so",RTLD_NOW|RTLD_LOCAL);
+ using Meter=float (*)(const float*,int,int);
+ static const auto measure=library?reinterpret_cast<Meter>(dlsym(library,"jcam_darktable_auto_exposure")):nullptr;
+ if(!measure)throw std::runtime_error("Darktable exposure meter unavailable");
+ const float ev=measure(rgba.data(),cols,rows);
+ if(!std::isfinite(ev))throw std::runtime_error("Invalid darktable exposure");
+ return ev;
+}
+
+n7::RenderCalibration captureShading(const Raw& raw, const unsigned (&cfa)[2][2]) {
+ const std::array<int,4> phases{int(cfa[0][0]),int(cfa[0][1]),int(cfa[1][0]),int(cfa[1][1])};
+ n7::RenderCalibration result(raw.w,raw.h,phases,1.f);
+ if(raw.gains.size()!=4)return result;
+ unsigned seen=0;
+ for(const auto& map:raw.gains){
+  if(map.top<0||map.top>1||map.left<0||map.left>1||map.bottom!=raw.h||map.right!=raw.w||
+     map.rp!=2||map.cp!=2||!std::isfinite(map.sx)||!std::isfinite(map.sy)||
+     !std::isfinite(map.ox)||!std::isfinite(map.oy))return result;
+  const unsigned bit=1u<<(2*map.top+map.left);
+  if(seen&bit)return result;
+  seen|=bit;
+ }
+ for(const auto& map:raw.gains)
+  result.addMap(2*map.top+map.left,map.h,map.w,map.sy,map.sx,map.oy,map.ox,map.data);
+ return result;
+}
+
+} // namespace
+
+extern "C" JNIEXPORT jfloat JNICALL Java_com_prismraw_camera_NativeRaw_renderCapture(
+        JNIEnv* e,jclass,jlong handle,jobject bitmap,jdoubleArray matrix,jdouble exposureCompensation) {
+ void* pixels=nullptr;
+ try {
+  if(!handle||!matrix||e->GetArrayLength(matrix)!=9)throw std::runtime_error("Invalid capture input");
+  auto& raw=*reinterpret_cast<Raw*>(handle);
+  double transform[9];
+  e->GetDoubleArrayRegion(matrix,0,9,transform);
+  unsigned cfa[2][2];
+  unsigned counts[3]={};
+  for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+   const int c=raw.color(y,x);
+   if(c<0||c>2)throw std::runtime_error("Invalid capture CFA");
+   cfa[y][x]=c;
+   ++counts[c];
+  }
+  if(counts[0]!=1||counts[1]!=2||counts[2]!=1||(cfa[0][0]==1)!=(cfa[1][1]==1))
+   throw std::runtime_error("Expected standard Bayer CFA");
+
+  const int w=raw.w,h=raw.h;
+  const bool swapped=raw.flip==5||raw.flip==6;
+  AndroidBitmapInfo info;
+  if(AndroidBitmap_getInfo(e,bitmap,&info)!=0||info.format!=ANDROID_BITMAP_FORMAT_RGBA_8888||
+     info.width!=unsigned(swapped?h:w)||info.height!=unsigned(swapped?w:h))
+   throw std::runtime_error("Invalid capture bitmap");
+  const auto calibration=captureShading(raw,cfa);
+  const bool shade=calibration.mapCount==4;
+  const float ev=std::isfinite(exposureCompensation)
+      ?captureMeter(raw,cfa,transform,shade)+float(exposureCompensation):0.f;
+  const n7::Preview render(transform,std::exp2(ev));
+  if(AndroidBitmap_lockPixels(e,bitmap,&pixels))throw std::runtime_error("Cannot lock capture bitmap");
+
+  // Keep AMaZE's tile origin and use one overlapping strip at a time.
+  constexpr int tileStep=160-32, bandRows=4*tileStep;
+  const int paddedWidth=std::max(64,(w+1)&~1), paddedHeight=std::max(64,(h+1)&~1);
+  for(int top=0;top<h;top+=bandRows){
+   const int first=std::max(0,top-tileStep), stop=std::min(top+bandRows,h);
+   const int last=std::min(top+bandRows+tileStep,paddedHeight), rows=last-first;
+   const size_t area=size_t(paddedWidth)*rows;
+   vector<float> mosaic(area);
+   for(int y=0;y<rows;y++)for(int x=0;x<paddedWidth;x++){
+    uint8_t censor;
+    mosaic[size_t(y)*paddedWidth+x]=raw.sample(neural::reflect(first+y,h),neural::reflect(x,w),&censor);
+   }
+   const auto rgb=amazePlanes(mosaic.data(),paddedWidth,rows,cfa,[](int,int){return false;});
+   #pragma omp parallel
+   {
+   vector<std::array<float,3>> shading;
+   #pragma omp for schedule(static)
+   for(int y=top;y<stop;y++){
+    if(shade)calibration.gains(y,0,w,shading);
+    for(int x=0;x<w;x++){
+     const size_t at=size_t(y-first)*paddedWidth+x;
+     float color[3]={rgb[at],rgb[area+at],rgb[2*area+at]};
+     color[cfa[y&1][x&1]]=mosaic[at];
+     int dx=x,dy=y;
+     if(raw.flip==6){dx=h-1-y;dy=x;}
+     else if(raw.flip==5){dx=y;dy=w-1-x;}
+     else if(raw.flip==3){dx=w-1-x;dy=h-1-y;}
+     auto* pixel=static_cast<uint8_t*>(pixels)+size_t(dy)*info.stride+4*dx;
+     render.pixel(color[0],color[1],color[2],pixel,shade?&shading[x]:nullptr);
+    }
+   }
+   }
+  }
+  AndroidBitmap_unlockPixels(e,bitmap);
+  return ev;
+ }catch(const std::exception& error){
+  if(pixels)AndroidBitmap_unlockPixels(e,bitmap);
+  fail(e,error);
+  return 0.f;
+ }
+}
 
 extern "C" JNIEXPORT void JNICALL Java_com_prismraw_camera_NativeRaw_colorInput(
         JNIEnv* env, jclass, jlong handle, jdoubleArray camera, jdoubleArray display, jobject output) {

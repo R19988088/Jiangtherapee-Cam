@@ -9,6 +9,11 @@ final class DngColor {
  static double[][] diagonal(double[]v){return new double[][]{{v[0],0,0},{0,v[1],0},{0,0,v[2]}};}
  static double[][] adaptation(double[]src,double[]dst){double[][]m=new double[3][3];for(int c=0;c<3;c++){double[]v=new double[3];v[c]=1;double[]o=ColorMath.adapt(v,src,dst);for(int r=0;r<3;r++)m[r][c]=o[r];}return m;}
  static double[] toSrgb(){return flat(product(ColorMath.inverse(ColorMath.SRGB_TO_XYZ),product(adaptation(ColorMath.D50,ColorMath.D65),ColorMath.PROPHOTO_TO_XYZ)));}
+ static double[] cameraToSrgb(JSONObject meta, EditRecipe recipe)throws Exception {
+  double[] left=toSrgb(),right=cameraToProphoto(meta,recipe),out=new double[9];
+  for(int y=0;y<3;y++)for(int x=0;x<3;x++)for(int k=0;k<3;k++)out[3*y+x]+=left[3*y+k]*right[3*k+x];
+  return out;
+ }
  static double temp(int i){switch(i){case 17:case 3:return 2856;case 21:return 6504;case 23:return 5003;case 20:return 5503;case 22:return 7504;case 1:case 4:return 5500;default:throw new IllegalArgumentException("不支持的 DNG 标定光源 "+i);}}
  static double[][] mix(double[][]a,double[][]b,double w){double[][]m=new double[3][3];for(int i=0;i<3;i++)for(int j=0;j<3;j++)m[i][j]=a[i][j]*w+b[i][j]*(1-w);return m;}
  static double weight(double t,double a,double b){return a==b?1:Math.max(0,Math.min(1,(1/t-1/b)/(1/a-1/b)));}

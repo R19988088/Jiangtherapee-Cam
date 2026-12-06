@@ -47,6 +47,6 @@ def build_prism_base(run, clang, source, deps, libraw, output):
         work / "spektra-native/libspektra.a", "-Wl,--start-group", *jxl_archives,
         *sorted(ncnn.rglob("*.a")), "-Wl,--end-group", "-Wl,--exclude-libs,ALL",
         work / "lucky-ort/jni/arm64-v8a/libonnxruntime.so",
-        "-lvulkan", "-landroid", "-lz", "-llog", "-ljnigraphics",
+        "-lvulkan", "-landroid", "-lz", "-llog", "-ljnigraphics", "-ldl",
         "-Wl,-z,max-page-size=16384", "-o", output,
     )

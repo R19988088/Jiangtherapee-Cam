@@ -45,7 +45,7 @@ def first_look(path, warm=None):
         proxy.sizes = SimpleNamespace(**dict(vars(sizes), height=rh, width=rw, iheight=rh, iwidth=rw, left_margin=0, top_margin=0))
         left, top, width, height = raw.visible_crop
         proxy.visible_crop = (round((left-sizes.left_margin)*rw/w),round((top-sizes.top_margin)*rh/h),round(width*rw/w),round(height*rh/h))
-        arr = sensor.read(proxy, True, lambda: False, quick_edge=1024, demosaicer=preview_bayer)
+        arr = sensor.read(proxy, True, lambda: False, quick_edge=1024, demosaicer=preview_bayer, peak_plane=plane)
         if arr is None: return None
     height, width = arr.shape[:2]
     tw, th = (512,384) if width >= height else (384,512)

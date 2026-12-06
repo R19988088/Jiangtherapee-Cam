@@ -54,19 +54,19 @@ final class RawRenderPipeline implements RenderPipeline {
   }catch(Exception|LinkageError e){main.post(()->{if(!closed&&token==generation)callback.unavailable("显影失败："+e.getMessage());});}};worker.postDelayed(pending,60);
  }
  public void renderPreview(Uri source,EditRecipe r,Callback callback){callback.unavailable("请使用内存预览接口");}
- static synchronized void exportCaptureJpeg(Context context,RawStore.Saved capture,EditRecipe recipe,Callback callback) {
+ static synchronized void exportCaptureJpeg(Context context,RawStore.Saved capture,EditRecipe recipe,double autoEv,Callback callback) {
   if(capturePipeline==null) capturePipeline=new RawRenderPipeline(context);
   String name=capture.name.substring(0,capture.name.lastIndexOf('.'))+".jpg";
-  capturePipeline.worker.post(()->capturePipeline.writeJpeg(capture.uri,recipe,name,callback));
+  capturePipeline.worker.post(()->capturePipeline.writeJpeg(capture.uri,recipe,name,autoEv,callback));
  }
  public void exportJpeg(Uri source,EditRecipe recipe,Callback callback) {
   lifecycle.percent=-1;
   if(closed)return;
   final EditRecipe r;
   try {r=snapshot(source,recipe);}catch(Exception e){callback.unavailable(e.getMessage());return;}
-  worker.post(()->writeJpeg(source,r,null,callback));
+  worker.post(()->writeJpeg(source,r,null,Double.NaN,callback));
  }
- private void writeJpeg(Uri source,EditRecipe r,String captureName,Callback callback) {
+ private void writeJpeg(Uri source,EditRecipe r,String captureName,double autoEv,Callback callback) {
   String suffix=r.mode==3?"SPEKTRA":r.mode==2?"G_MONO":r.mode==1?"FILM01":"COLOR";
   String name=captureName!=null?captureName:"JCam_"+System.currentTimeMillis()+"_"+suffix+".jpg";
   Uri output=null;
@@ -75,7 +75,14 @@ final class RawRenderPipeline implements RenderPipeline {
   try {
    load(source);
    long start=SystemClock.elapsedRealtimeNanos();
-   bitmap=render(r,true,lifecycle);
+   boolean cameraLook=captureName!=null&&r.mode==0;
+   float renderEv=0;
+   if(cameraLook){
+    int w=metadata.getInt("width"),h=metadata.getInt("height"),flip=metadata.getInt("flip");
+    boolean rotated=flip==5||flip==6;
+    bitmap=Bitmap.createBitmap(rotated?h:w,rotated?w:h,Bitmap.Config.ARGB_8888);
+    renderEv=NativeRaw.renderCapture(raw,bitmap,DngColor.cameraToSrgb(metadata,r),autoEv);
+   }else bitmap=render(r,true,lifecycle);
    temp=File.createTempFile("jcam-export-",".jpg",context.getCacheDir());
    try(OutputStream out=new BufferedOutputStream(new FileOutputStream(temp))) {
     if(!bitmap.compress(Bitmap.CompressFormat.JPEG,95,out))throw new IOException("JPEG 编码失败");
@@ -103,8 +110,10 @@ final class RawRenderPipeline implements RenderPipeline {
    JSONObject audit=new JSONObject().put("source",source.toString()).put("output",output.toString()).put("mode",r.mode)
        .put("recipe",r.toJson(source.toString())).put("elapsedMs",(SystemClock.elapsedRealtimeNanos()-start)/1e6)
        .put("embeddedIcc",true).put("sourceUnmodified",true);
+   if(cameraLook)audit.put("renderer","s5m2x").put("renderEv",renderEv).put("autoMeter",Double.isFinite(autoEv));
    RawStore.audit(context,"last-render.json",audit);
-   if(captureName!=null)android.util.Log.i("JCamCapture","JPEG_SAVED "+name+" source="+source+" output="+output);
+   if(captureName!=null)android.util.Log.i("JCamCapture","JPEG_SAVED "+name+" source="+source+" output="+output+
+       (cameraLook?" renderer=s5m2x ev="+renderEv:""));
    Uri finished=output;
    main.post(()->{if(!closed)callback.complete(finished);});
   } catch(Exception|LinkageError e) {

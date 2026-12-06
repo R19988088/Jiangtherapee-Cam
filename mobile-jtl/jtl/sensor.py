@@ -36,18 +36,20 @@ def demosaic(plane,pattern,gain,cancelled,core=384,progress=None,speed=None):
             if progress:progress(count,total)
     return image[dy:dy+height,dx:dx+width]
 
-def camera_mosaic(plane,pat,colors,black,white,wb,gain,cancelled):
+def camera_mosaic(plane,pat,colors,black,white,wb,gain,cancelled,peak_plane=None):
     result=np.empty(plane.shape,'f');observed=np.zeros(3,'f')
+    if peak_plane is None:peak_plane=plane
     for row,col in np.ndindex(2,2):
         if cancelled():raise InterruptedError('已取消')
         index=pat[row,col];color=colors[row,col];site=plane[row::2,col::2];dest=result[row::2,col::2];span=white[index]-black[index]
         if not np.isfinite(span) or span<=0:raise ValueError('无效的 RAW 黑白电平。')
-        observed[color]=max(observed[color],(float(site.max())-black[index])/span*wb[color]*65535)
+        peak=float(peak_plane[row::2,col::2].max())
+        observed[color]=max(observed[color],(peak-black[index])/span*wb[color]*65535)
         np.subtract(site,black[index],out=dest,dtype='f');dest*=wb[index]/(span*gain)
     np.maximum(result,0,out=result);np.power(result,1/2.2,out=result);np.minimum(result,1,out=result)
     return result,observed
 
-def read(raw,quick,cancelled,progress=None,quick_edge=640,speed=None,retain=None,demosaicer=None):
+def read(raw,quick,cancelled,progress=None,quick_edge=640,speed=None,retain=None,demosaicer=None,peak_plane=None):
     sizes=raw.sizes;pattern=raw.raw_pattern;desc=raw.color_desc.rstrip(b'\0')
     if pattern is None or pattern.shape!=(2,2) or desc not in (b'RGBG',b'RGB') or abs(sizes.pixel_aspect-1)>1e-4 or (sizes.iheight,sizes.iwidth)!=(sizes.height,sizes.width):return None
     plane=raw.raw_image_visible
@@ -63,7 +65,7 @@ def read(raw,quick,cancelled,progress=None,quick_edge=640,speed=None,retain=None
         converted=raw.rgb_xyz_matrix[:3].astype('d')@SRGB_XYZ;normalized=converted/np.where(abs(converted.sum(1,keepdims=True))>1e-8,converted.sum(1,keepdims=True),1)
         if not np.isfinite(normalized).all() or abs(np.linalg.det(normalized))<1e-6:raise ValueError('缺少可用的相机色彩矩阵。')
         matrix=np.linalg.inv(normalized).astype('f')
-    signal,observed=camera_mosaic(plane,pat,colors,black,white,wb,gain,cancelled)
+    signal,observed=camera_mosaic(plane,pat,colors,black,white,wb,gain,cancelled,peak_plane)
     image=(demosaicer or demosaic)(signal,colors,gain,cancelled,progress=progress,speed=speed);del signal
     left,top,width,height=raw.visible_crop;left-=sizes.left_margin;top-=sizes.top_margin
     if width>0 and height>0 and 0<=left<=sizes.width-width and 0<=top<=sizes.height-height:image=image[top:top+height,left:left+width]

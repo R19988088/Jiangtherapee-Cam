@@ -1366,15 +1366,17 @@ final class CameraEngine {
             saved.metadata.put("activePhysicalId",pendingResult.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID));
             saved.metadata.put("actualAwbMode",pendingResult.get(CaptureResult.CONTROL_AWB_MODE)).put("actualWbGains",String.valueOf(pendingResult.get(CaptureResult.COLOR_CORRECTION_GAINS))).put("requested5000K",instant5000K).put("deviceDegrees",deviceDegrees).put("exposureNs",pendingResult.get(CaptureResult.SENSOR_EXPOSURE_TIME)).put("iso",pendingResult.get(CaptureResult.SENSOR_SENSITIVITY));android.util.Log.i("JCamCapture","SAVED "+saved.metadata.toString());RawStore.audit(context,"last-capture.json",saved.metadata);
             boolean rawSaved = !jpegMode;
+            android.util.Rational evStep = lens.characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+            double jpegAutoEv = manual ? Double.NaN : evStep == null || !evStep.isFinite() ? 0.0 : ev * evStep.doubleValue();
             main.post(()->{
-                if (rawSaved) developSingle(saved, style, instant);
+                if (rawSaved) developSingle(saved, style, instant, jpegAutoEv);
                 listener.saved(saved);
             });
             clearPending();status(rawSaved?"已保存原始 DNG":"原图已保存",ready);update();
         }catch(Exception e){failCapture("保存失败："+e.getMessage());}
     }
 
-    private void developSingle(RawStore.Saved saved, CaptureStyles.Shot style, String instant) {
+    private void developSingle(RawStore.Saved saved, CaptureStyles.Shot style, String instant, double autoEv) {
         if (instant != null) {
             try {
                 InstantService.enqueue(context, saved.uri, instant, saved.metadata);
@@ -1387,7 +1389,7 @@ final class CameraEngine {
         if (style.style == CaptureStyles.JTL) {
             DevelopQueue.captured(context, saved.uri, saved.name, "jtl", style.jtlProfile);
         }
-        RawRenderPipeline.exportCaptureJpeg(context, saved, style.jpegRecipe(), new RenderPipeline.Callback() {
+        RawRenderPipeline.exportCaptureJpeg(context, saved, style.jpegRecipe(), autoEv, new RenderPipeline.Callback() {
             @Override public void complete(Uri result) { listener.singleJpegFinished(null); }
             @Override public void unavailable(String reason) { listener.singleJpegFinished(reason); }
         });

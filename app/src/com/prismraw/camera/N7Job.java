@@ -90,7 +90,7 @@ final class N7Job {
             int[] phase=first.phase;
             float[] noise = new float[batch.frames.length * 8];
             int noiseFallbackPhases = noiseProfile(batch, phase, noise);
-            double[] color=multiply(DngColor.toSrgb(),DngColor.cameraToProphoto(first.metadata,new EditRecipe()));
+            double[] color=DngColor.cameraToSrgb(first.metadata,new EditRecipe());
             for(Decoded next:inputs) {
                 if(width!=next.width || height!=next.height || flip!=next.flip)
                     throw new IOException("连拍 RAW 的尺寸或方向发生变化");
@@ -383,16 +383,6 @@ final class N7Job {
             // DNG export reads the camera profile from the reference after fusion.
             if (index != 0) input.delete();
         }
-    }
-
-    private static double[] multiply(double[] left, double[] right) {
-        double[] result = new double[9];
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                for (int k = 0; k < 3; k++) result[3 * row + col] += left[3 * row + k] * right[3 * k + col];
-            }
-        }
-        return result;
     }
 
     native double[] runNative(N7Htp.Job htp, String kernels, String directory, int width, int height, int flip,
