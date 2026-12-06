@@ -126,7 +126,7 @@ def main():
     with zipfile.ZipFile(args.base) as original, zipfile.ZipFile(unaligned, "a", zipfile.ZIP_DEFLATED) as target:
         runtime_sources = {
             "assets/jsr-sf-runtime.zip": ("mobile-jsr-sf", ("run.py", "dng.py", "n7_align.py", "n7_dng.py", "vivo_hdr_export.py")),
-            "assets/jtl-runtime.zip": ("mobile-jtl", ("jtl/engine.py", "jtl/mobile.py", "jtl/raw_core.py")),
+            "assets/jtl-runtime.zip": ("mobile-jtl", ("jtl/engine.py", "jtl/linear_dng.py", "jtl/mobile.py", "jtl/raw_core.py")),
             "assets/m9-runtime.zip": ("m9", ("m9_mobile.py", "m9/dcp.py")),
         }
         for asset, (directory, sources) in runtime_sources.items():

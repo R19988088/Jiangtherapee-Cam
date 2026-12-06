@@ -13,6 +13,7 @@ import tifffile
 from PIL import Image, ImageCms, ImageOps
 import darkroom
 from full_speed import FullSpeed
+import linear_dng
 import sensor
 import texture
 
@@ -65,6 +66,13 @@ def cache_camera(image,cancelled):
 
 def pixels(path,quick,cancelled=lambda:False,progress=None,info=None,quick_edge=640,speed=None):
     kind=path.suffix.lower().lstrip('.')
+    if kind == 'dng':
+        decoded = linear_dng.read(path, quick_edge if quick else None, cancelled, progress)
+        if decoded is not None:
+            image, native_edge = decoded
+            if info is not None:
+                info.update(edge=native_edge, method='Linear RGB')
+            return image, True
     if kind in RAW:
         with raw_core.Reader(path) as raw:
             def retain(image,matrix):
@@ -135,7 +143,7 @@ def load(path,cancelled=lambda:False):
     left,top=(tw-sw)//2,(th-sh)//2
     image=cv2.copyMakeBorder(small,top,th-sh-top,left,tw-sw-left,cv2.BORDER_REPLICATE)
     if signature(path)!=stamp:raise ValueError('照片在读取时已改变，请重新打开。')
-    master=arr if info.get('method')=='BayerNet' else None
+    master=arr if info.get('method') in ('BayerNet','Linear RGB') else None
     return Photo(path,stamp,image,(slice(top,top+sh),slice(left,left+sw)),texture.source_iso(path),info.get('edge',max(height,width))/max(sw,sh),info.get('method','RGB'),camera=info.get('camera'),preview_master=master)
 
 def prepare(rgb,grade,speed=None):return darkroom.apply(texture.chroma(rgb,grade.chroma,speed),grade)

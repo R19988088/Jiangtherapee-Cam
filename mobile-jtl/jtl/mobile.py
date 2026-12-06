@@ -72,7 +72,8 @@ def curve_tables(grade):
 
 def worker(path):
     path=Path(path).resolve()
-    if path.suffix.lower()=='.dng':
+    linear = path.suffix.lower() == '.dng' and eng.linear_dng.is_linear(path)
+    if path.suffix.lower()=='.dng' and not linear:
         path=eng.raw_core.expand_dng(path,path.with_name('sensor.dng'))
     key=os.environ.get("JTL_PREVIEW_CACHE")
     cached=read_cached(path,key)
@@ -80,7 +81,7 @@ def worker(path):
     if initial not in eng.PROFILES:initial='vivid'
     models={initial:eng.Engine(initial)};pool=ThreadPoolExecutor(max_workers=1);warmup=[]
     def warm(orientation):warmup.append(pool.submit(models[initial].session,orientation))
-    quick=first_look(path,warm) if cached is None else None
+    quick=first_look(path,warm) if cached is None and not linear else None
     photo=cached or quick or eng.load(path)
     send('source',file=image('source',eng.display(photo.proxy[photo.crop])),method=photo.method,iso=photo.iso,quick=quick is not None)
     scans={};renders={};cancel=lambda:Path('cancel').exists();exact=None
