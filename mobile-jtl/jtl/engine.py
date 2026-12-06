@@ -149,6 +149,15 @@ def load(path,cancelled=lambda:False):
 def prepare(rgb,grade,speed=None):return darkroom.apply(texture.chroma(rgb,grade.chroma,speed),grade)
 
 
+def style_input(photo, rgb):
+    if photo.method != 'Linear RGB' or rgb.max() <= 1:
+        return rgb
+    # Use one divisor per pixel to preserve RGB ratios at the model boundary.
+    peak = np.maximum(np.maximum(rgb[..., 0], rgb[..., 1]), rgb[..., 2])
+    np.maximum(peak, 1, out=peak)
+    return rgb / peak[..., None]
+
+
 def normalized_axis(indices, start, size):
     return np.clip((indices.astype('f') + (.5 - start)) * (2. / size) - 1., -1, 1)
 
@@ -214,7 +223,7 @@ class Engine:
         if rgb is None:rgb=prepare_proxy(photo,grade)
         key='landscape' if photo.proxy.shape[1]==512 else 'portrait'
         names=['graded_rgb','fine','prior','grid1','grid2'];extra=SIGNALS if inspect else []
-        out,fine,prior,grid1,grid2,*fields=self.session(key).run(names+extra,{'linear_rgb':nchw(rgb)})
+        out,fine,prior,grid1,grid2,*fields=self.session(key).run(names+extra,{'linear_rgb':nchw(style_input(photo,rgb))})
         clean=hwc(out)[photo.crop];signals=dict(zip(extra,fields)) if inspect else None
         if inspect:signals['clean']=display(clean)
         return texture.grain_preview(clean,grade,photo.iso,photo.full_scale),(hwc(fine),hwc(prior),grid1,grid2),signals
@@ -223,7 +232,7 @@ class Engine:
         if options is not None and options.terminate:raise InterruptedError('已取消')
         rgb=prepare_proxy(photo,grade);key='landscape' if rgb.shape[1]==512 else 'portrait'
         if options is not None and options.terminate:raise InterruptedError('已取消')
-        rendered,fine,prior,grid1,grid2,*fields=self.session(key).run(['graded_rgb','fine','prior','grid1','grid2',*SIGNALS],{'linear_rgb':nchw(rgb)},options)
+        rendered,fine,prior,grid1,grid2,*fields=self.session(key).run(['graded_rgb','fine','prior','grid1','grid2',*SIGNALS],{'linear_rgb':nchw(style_input(photo,rgb))},options)
         source=display(rgb[photo.crop]);codes=np.rint(np.clip(encode(hwc(rendered)[photo.crop]),0,1)*65535).astype('uint16')
         small=np.rint(codes/np.float32(257)).astype('uint8');return grade,small,(hwc(fine),hwc(prior),grid1,grid2),source,dict(zip(SIGNALS,fields),proxy_codes=codes)
 
@@ -263,7 +272,7 @@ class Engine:
                 source=prepare(source,grade,speed)
                 px=(xs.start+(xx.astype('f')+.5)*sx)/pw;py=(ys.start+(yy.astype('f')+.5)*sy)/ph
                 pos=np.empty((1,len(yy),len(xx),2),dtype='f');pos[0,:,:,0]=2*(px-.5*sx/pw)-1;pos[0,:,:,1]=(2*(py-.5*sy/ph)-1)[:,None]
-                inputs=dict(source=nchw(source),grid1=grid1,grid2=grid2,position=pos);result=None
+                inputs=dict(source=nchw(style_input(photo,source)),grid1=grid1,grid2=grid2,position=pos);result=None
                 if maps and speed.available(atlas):result=speed.run(atlas,dict(inputs,**maps,uv_x=px,uv_y=py))
                 if result is None:result=self.session('tile').run(None,dict(inputs,fine=nchw(sample_map(fine,px,py)),prior=nchw(sample_map(prior,px,py))),options)[0]
                 central=result[0,:,top-upper:bottom-upper,left-first:right-first].transpose(1,2,0)

@@ -1,8 +1,8 @@
 # 构建 Jiangtherapee Cam
 
-## JCam V7.2
+## JCam V7.3
 
-`v7.2.0` 使用 Android 版本号 37。N7 原生库使用 `native/n7v5.cpp` 和 `native/n7_dng_raster.hpp` 写入线性 RGB，黑电平为 8192，白电平为 65535。用 `tools/build_r62.py` 打包，传入下文所列的 libjpeg-turbo 源码和静态库参数。
+`v7.3.0` 使用 Android 版本号 38。N7 原生库使用 `native/n7v5.cpp` 和 `native/n7_dng_raster.hpp` 写入镜头补偿前的线性 RGB，黑电平为 8192，白电平为 65535。`mobile-jsr-sf/n7_dng.py` 使用无损 JPEG 压缩，并将镜头增益表独立写入 `DNGPrivateData`，供机内 JTL 在高光恢复后应用。用 `tools/build_r62.py` 打包，传入下文所列的 libjpeg-turbo 源码和静态库参数。
 
 ## JCam V7
 

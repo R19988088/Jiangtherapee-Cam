@@ -27,13 +27,15 @@ def field(kind, *values):
     return kind, count, struct.pack("<" + fmt * len(values), *values)
 
 
-def ifd(tags, start):
+def ifd(tags, start, private_offset=None):
     entries = bytearray(struct.pack("<H", len(tags)))
     extra = bytearray()
     base = start + 6 + 12 * len(tags)
     for code, (kind, count, data) in sorted(tags.items()):
         entries.extend(struct.pack("<HHI", code, kind, count))
-        if len(data) <= 4:
+        if code == 50740 and private_offset is not None:
+            entries.extend(struct.pack("<I", private_offset))
+        elif len(data) <= 4:
             entries.extend(data.ljust(4, b"\0"))
         else:
             entries.extend(struct.pack("<I", base + len(extra)))
@@ -109,7 +111,22 @@ def image_fields(width, height, bits, photometric, compression, rows, offsets, l
     }
 
 
-def finish(dest, reference, preview, spec):
+def lens_metadata(job):
+    calibration = job / "n7-render.bin"
+    if not calibration.is_file():
+        return b""
+    # Preserve the exact four meshes used by the native preview. Ordinary DNG
+    # GainMap opcodes can clip after multiplying and run before highlight recovery.
+    opcodes = calibration.read_bytes()[12:]
+    if not opcodes:
+        return b""
+    cfa = json.loads((job / "n7-classic.json").read_text(encoding="utf-8"))["cfa"]
+    if sorted(cfa) != [0, 1, 1, 2] or struct.unpack_from(">I", opcodes)[0] != 4:
+        raise ValueError("Invalid N7 lens calibration")
+    return b"JCam\0N7Lens\x01" + bytes(cfa) + opcodes
+
+
+def finish(dest, reference, preview, spec, lens_data=b""):
     w, h = spec["width"], spec["height"]
     start, black, scale, white = (spec[key] for key in ("offset", "black", "scale", "white"))
     eo_raw = start + w * h * 6
@@ -141,27 +158,35 @@ def finish(dest, reference, preview, spec):
                 offsets.append(output.tell())
                 lengths.append(output.write(strip))
             preview_start = output.tell()
-            if preview_start + jpeg_size >= 2**32:
+            private_offset = preview_start + jpeg_size
+            if private_offset + (private_offset % 2) + len(lens_data) >= 2**32:
                 raise ValueError("N7 compressed raster exceeds classic TIFF size")
             shutil.copyfileobj(jpeg, output, 1 << 20)
+            if lens_data:
+                output.write(bytes(private_offset % 2))
+                private_offset = output.tell()
+                output.write(lens_data)
             output.seek(0)
             write_header(output, w, h, pw, ph, start, black, white, orientation, identity, exif_fields,
-                         baseline, subsampling, preview_start, jpeg_size, rows, offsets, lengths)
+                         baseline, subsampling, preview_start, jpeg_size, rows, offsets, lengths,
+                         lens_data, private_offset)
         with tifffile.TiffFile(packed) as saved:
             main = saved.pages[0]
             raw = main.pages[0]
             if (main.shape != (ph, pw, 3) or main.databytecounts != (jpeg_size,) or main.compression != 7
                     or raw.shape != (h, w, 3) or raw.bitspersample != 16 or raw.photometric != 34892
                     or raw.compression != 7 or raw.dataoffsets != tuple(offsets)
-                    or raw.databytecounts != tuple(lengths) or raw.tags[50717].value != (white,) * 3):
+                    or raw.databytecounts != tuple(lengths) or raw.tags[50717].value != (white,) * 3
+                    or raw.tags[50714].value != (black, 1) * 3
+                    or (lens_data and main.tags[50740].value != lens_data)):
                 raise ValueError("N7 DNG header verification failed")
         packed.replace(dest)
     print(f"N7_DNG {w}x{h} linear RGB16 lossless JPEG, {len(offsets)} strips, "
-          f"{dest.stat().st_size} bytes", flush=True)
+          f"{dest.stat().st_size} bytes, lens metadata {len(lens_data)} bytes", flush=True)
 
 
 def write_header(output, w, h, pw, ph, start, black, white, orientation, identity, exif_fields,
-                 baseline, subsampling, preview_start, jpeg_size, rows, offsets, lengths):
+                 baseline, subsampling, preview_start, jpeg_size, rows, offsets, lengths, lens_data, private_offset):
     main = image_fields(pw, ph, 8, 6, 7, ph, (preview_start,), (jpeg_size,))
     main.update(identity)
     main.update({
@@ -179,13 +204,15 @@ def write_header(output, w, h, pw, ph, start, black, white, orientation, identit
         50717: field(4, white, white, white), 50718: field(5, 1, 1, 1, 1),
         50719: field(4, 0, 0), 50720: field(4, w, h), 50829: field(4, 0, 0, h, w),
     })
-    raw_start = 8 + len(ifd(main, 8))
+    if lens_data:
+        main[50740] = (1, len(lens_data), lens_data)
+    raw_start = 8 + len(ifd(main, 8, private_offset))
     raw_ifd = ifd(raw, raw_start)
     exif_start = raw_start + len(raw_ifd)
     main[330] = field(4, raw_start)
     main[34665] = field(4, exif_start)
     exif_fields[36864] = field(7, b"0232")
-    header = b"II*\0\x08\0\0\0" + ifd(main, 8) + raw_ifd + ifd(exif_fields, exif_start)
+    header = b"II*\0\x08\0\0\0" + ifd(main, 8, private_offset) + raw_ifd + ifd(exif_fields, exif_start)
     if len(header) > start:
         raise ValueError("N7 DNG directories exceed reserved header")
     output.write(header)
@@ -194,4 +221,4 @@ def write_header(output, w, h, pw, ph, start, black, white, orientation, identit
 if __name__ == "__main__":
     job = Path(sys.argv[1])
     spec = json.loads((job / "n7-dng.json").read_text(encoding="utf-8"))
-    finish(job / "result.dng", job / "0.dng", job / "dng-preview.jpg", spec)
+    finish(job / "result.dng", job / "0.dng", job / "dng-preview.jpg", spec, lens_metadata(job))

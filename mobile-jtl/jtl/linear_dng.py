@@ -350,12 +350,14 @@ def recover_region(path, page, rect, bounds, active, levels, wb, cancelled):
     return restored
 
 
-def render_rows(bands, output, rect, matrix, cancelled, progress=None):
+def render_rows(bands, output, rect, matrix, cancelled, progress=None, shade=None):
     top, _, height, width = rect
     th, tw = output.shape[:2]
     row_out = 0
     row_end = height / th
     for y, rgb in bands:
+        if shade is not None:
+            shade(y, rgb)
         sensor.to_working(rgb, matrix, None, cancelled, inplace=True)
         start = y - top
         if (th, tw) == (height, width):
@@ -376,6 +378,18 @@ def render_rows(bands, output, rect, matrix, cancelled, progress=None):
             progress(start + len(rgb), height)
     if (th, tw) != (height, width):
         output *= th / height
+
+
+def n7_shading(tags, shape):
+    data = getattr(tags.get(50740), 'value', b'')
+    marker = b'JCam\0N7Lens\x01'
+    if not isinstance(data, bytes) or not data.startswith(marker):
+        return {}, None
+    start = len(marker)
+    cfa = data[start:start+4]
+    if sorted(cfa) != [0, 1, 1, 2]:
+        return {}, None
+    return sensor.parse_shading(data[start+4:], shape), np.frombuffer(cfa, 'u1').reshape(2, 2)
 
 
 def read(path, edge, cancelled, progress=None):
@@ -406,6 +420,14 @@ def read(path, edge, cancelled, progress=None):
             render_rows(((y, rgb) for y, rgb, _ in source()), output, rect, matrix, cancelled, progress)
             return oriented(output, orientation), max(width, height)
 
+        maps, cfa = n7_shading(tags, page.shape[:2])
+        shade = None
+        if maps:
+            columns = sensor.shading_columns(maps, cfa, page.imagewidth, left, width)
+
+            def shade(y, rgb):
+                sensor.shade_rows(rgb, columns, page.imagelength, y, cancelled)
+
         # Match the recovery engine's 95% shoulder once the source reaches its
         # white level. Detect from linearized codes, before WB or BaselineExposure.
         white = values(page.tags, 50717, (1 << page.bitspersample) - 1)
@@ -426,10 +448,12 @@ def read(path, edge, cancelled, progress=None):
                     start, stop = min(start, left + xs[0]), max(stop, left + xs[-1] + 1)
                 yield y, rgb
 
-        render_rows(bands(), output, rect, matrix, cancelled, progress)
+        render_rows(bands(), output, rect, matrix, cancelled, progress, shade)
         if clipped:
             restored = recover_region(path, page, rect, (first, start, last, stop), active, levels, wb, cancelled)
             if (th, tw) == (height, width):
+                if maps:
+                    sensor.apply_shading(restored, maps, cfa, page.shape[:2], start, first, cancelled)
                 sensor.to_working(restored, matrix, None, cancelled, inplace=True)
                 output[first-top:last-top, start-left:stop-left] = restored
                 return oriented(output, orientation), max(width, height)
@@ -442,5 +466,5 @@ def read(path, edge, cancelled, progress=None):
                     yield y, rgb
 
             output.fill(0)
-            render_rows(corrected(), output, rect, matrix, cancelled)
+            render_rows(corrected(), output, rect, matrix, cancelled, shade=shade)
         return oriented(output, orientation), max(width, height)

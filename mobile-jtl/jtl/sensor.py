@@ -75,6 +75,10 @@ def read_shading(path, shape):
         else:
             return {}
         data = tag.value if tag is not None else b''
+    return parse_shading(data, shape)
+
+
+def parse_shading(data, shape):
     if len(data) < 4:
         return {}
     maps = {}
@@ -102,22 +106,34 @@ def read_shading(path, shape):
                 return {}
             maps[phase] = (grid, sy, sx, oy, ox)
         offset += length
-    return maps if len(maps) == 4 else {}
+    return maps if len(maps) == 4 and offset == len(data) else {}
 
 
 def apply_shading(image, maps, colors, shape, left, top, cancelled):
-    h, w = image.shape[:2]
-    x = (np.arange(left, left+w, dtype='d') + .5) / shape[1]
-    y = (np.arange(top, top+h, dtype='d') + .5) / shape[0]
+    phases = shading_columns(maps, colors, shape[1], left, image.shape[1])
+    shade_rows(image, phases, shape[0], top, cancelled)
+
+
+def shading_columns(maps, colors, full_width, left, width):
+    x = (np.arange(left, left+width, dtype='d') + .5) / full_width
     phases = []
     for (row, col), (grid, sy, sx, oy, ox) in maps.items():
         gx = np.clip((x - ox) / sx, 0, grid.shape[1] - 1)
         ix = gx.astype('i')
         a, b = grid[:, ix], grid[:, np.minimum(ix + 1, grid.shape[1] - 1)]
         horizontal = a + (b-a) * (gx-ix).astype('f')
-        gy = np.clip((y - oy) / sy, 0, grid.shape[0] - 1)
+        phases.append((colors[row, col], horizontal, sy, oy))
+    return phases
+
+
+def shade_rows(image, columns, full_height, top, cancelled):
+    h = len(image)
+    y = (np.arange(top, top+h, dtype='d') + .5) / full_height
+    phases = []
+    for color, horizontal, sy, oy in columns:
+        gy = np.clip((y - oy) / sy, 0, len(horizontal) - 1)
         iy = gy.astype('i')
-        phases.append((colors[row, col], horizontal, iy, (gy-iy).astype('f')))
+        phases.append((color, horizontal, iy, (gy-iy).astype('f')))
     for first in range(0, h, 128):
         if cancelled():
             raise InterruptedError('已取消')

@@ -573,9 +573,8 @@ public:
         require(!AndroidBitmap_lockPixels(env, bitmap, reinterpret_cast<void**>(&pixels)), "Cannot lock output bitmap");
     }
     ~Output() { AndroidBitmap_unlockPixels(env, bitmap); }
-    const std::vector<float>& paste(Rect core, const std::vector<float>& rgb) {
+    void paste(Rect core, const std::vector<float>& rgb) {
         const U stride = core.w * 2, plane = stride * core.h * 2;
-        if (calibration.mapCount) corrected.resize(3*size_t(plane));
         for (U y = core.y*2; y < (core.y+core.h)*2; ++y) {
             if (calibration.mapCount) calibration.gains(y, 2*core.x, stride, rowGains);
             for (U x = core.x*2; x < (core.x+core.w)*2; ++x) {
@@ -587,12 +586,8 @@ public:
                 auto* dst = pixels + size_t(dy)*info.stride + 4*dx;
                 const auto* gain = calibration.mapCount ? &rowGains[x-2*core.x] : nullptr;
                 preview.pixel(rgb[i], rgb[i+plane], rgb[i+2*plane], dst, gain);
-                if (gain)
-                    for (size_t c = 0; c < gain->size(); ++c)
-                        corrected[i+c*plane] = rgb[i+c*plane]*(*gain)[c];
             }
         }
-        return calibration.mapCount ? corrected : rgb;
     }
 private:
     JNIEnv* env;
@@ -604,7 +599,6 @@ private:
     n7::Preview preview;
     const n7::RenderCalibration& calibration;
     std::vector<std::array<float, 3>> rowGains;
-    std::vector<float> corrected;
 };
 }
 
@@ -720,10 +714,10 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_prismraw_camera_N7Job_runNati
                 // The bitmap and DNG have one writer, with one completed tile in flight.
                 rendering = std::async(std::launch::async, [&, core, rgb = std::move(rgb)] {
                     const auto renderStarted = Clock::now();
-                    const auto& linear = output.paste(core,rgb);
+                    output.paste(core,rgb);
                     const auto writeStarted = Clock::now();
                     renderCpuMs += 1000*aihdr::seconds(renderStarted);
-                    dng.write(2*core.x,2*core.y,2*core.w,2*core.h,linear);
+                    dng.write(2*core.x,2*core.y,2*core.w,2*core.h,rgb);
                     dngWriteMs += 1000*aihdr::seconds(writeStarted);
                 });
                 env->CallVoidMethod(self,progress,++completed,total);
