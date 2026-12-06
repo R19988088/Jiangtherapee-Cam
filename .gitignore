@@ -11,3 +11,4 @@ __pycache__/
 .env
 cloud-session*
 cloud-bootstrap*
+/app/assets/n7v5/*.tflite

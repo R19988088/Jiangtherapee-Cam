@@ -3,6 +3,11 @@ import android.graphics.Bitmap;
 final class NativeRaw {
  static final class Cancellation { volatile boolean cancelled; volatile int percent=-1; }
  static {System.loadLibrary("prism");}
+ // Buffers are disjoint native-order ByteBuffer views and strides count 16-bit samples.
+ static native void vivoDeRaw(java.nio.ByteBuffer y, java.nio.ByteBuffer uv, java.nio.ByteBuffer output,
+         int width, int height, int yStride, int uvStride, int outputStride,
+         int[] gamma, float[] inverseCcm, float[] gains, int bayerId, int bits, int threads)
+         throws java.io.IOException;
  static native void packJxl(int source,int output,java.nio.ByteBuffer plane,int stride,int width,int height) throws java.io.IOException;
  static native void prepareDecode(long handle,android.content.res.AssetManager assets,int method,boolean full,Cancellation token) throws java.io.IOException;
  static native void colorInput(long handle, double[] cameraToProphoto, double[] prophotoToSrgb, java.nio.ByteBuffer output) throws java.io.IOException;
@@ -11,6 +16,8 @@ final class NativeRaw {
  static native long open(int fd) throws java.io.IOException;
  static native String metadata(long handle);
  static native int[] k14Mosaic(long handle,String output) throws java.io.IOException;
+ static native int[] n7Mosaic(long handle,String output,String censor,String sensorCodes) throws java.io.IOException;
+ static native String classicSpec(long handle) throws java.io.IOException;
  static native String greenAudit(long handle);
  static native String spectralStats();
  static native String spectralTiming();

@@ -27,12 +27,57 @@ static uint32_t be32(const unsigned char*p){return uint32_t(p[0])<<24|uint32_t(p
 static double be64f(const unsigned char*p){uint64_t u=uint64_t(be32(p))<<32|be32(p+4);double d;memcpy(&d,&u,8);return d;}
 static float be32f(const unsigned char*p){uint32_t u=be32(p);float d;memcpy(&d,&u,4);return d;}
 struct Gain {int top,left,bottom,right,rp,cp,h,w;double sy,sx,oy,ox;vector<float>data;};
+struct PreviewGain {
+ int rows=0;
+ double spacing=1., origin=0.;
+ vector<float> horizontal;
+};
+
+static void previewGains(const unsigned char* data, size_t length, int width, int height,
+                         PreviewGain (&gains)[4]) {
+ if(length<4||be32(data)>4)throw std::runtime_error("Invalid JSR lens shading list");
+ const uint32_t count=be32(data);
+ size_t offset=4;
+ for(uint32_t i=0;i<count;i++){
+  if(length-offset<16||be32(data+offset)!=9)throw std::runtime_error("Invalid JSR lens shading opcode");
+  const size_t bytes=be32(data+offset+12);
+  offset+=16;
+  if(bytes<76||length-offset<bytes)throw std::runtime_error("Incomplete JSR lens shading map");
+  const auto* body=data+offset;
+  const unsigned y=be32(body),x=be32(body+4),rows=be32(body+32),cols=be32(body+36);
+  const double sy=be64f(body+40),sx=be64f(body+48),oy=be64f(body+56),ox=be64f(body+64);
+  if(y>1||x>1||be32(body+8)!=unsigned(height)||be32(body+12)!=unsigned(width)||
+     be32(body+16)!=0||be32(body+20)!=1||be32(body+24)!=2||be32(body+28)!=2||
+     be32(body+72)!=1||rows<1||rows>256||cols<1||cols>256||bytes!=76+size_t(rows)*cols*4||
+     !std::isfinite(sy)||!std::isfinite(sx)||!std::isfinite(oy)||!std::isfinite(ox)||sy<=0||sx<=0)
+   throw std::runtime_error("Invalid JSR lens shading geometry");
+  auto& phase=gains[y*2+x];
+  if(phase.rows)throw std::runtime_error("Duplicate JSR lens shading phase");
+  phase.rows=rows;phase.spacing=sy;phase.origin=oy;
+  phase.horizontal.resize(size_t(rows)*(width/2));
+  for(int col=0;col<width/2;col++){
+   const double coord=std::clamp((((2*col+x+.5)/width)-ox)/sx,0.,double(cols-1));
+   const unsigned first=unsigned(coord),next=std::min(first+1,cols-1);
+   const float fraction=float(coord-first);
+   for(unsigned row=0;row<rows;row++){
+    const float a=be32f(body+76+4*(row*cols+first)),b=be32f(body+76+4*(row*cols+next));
+    if(!std::isfinite(a)||!std::isfinite(b)||a<=0||b<=0||a>64||b>64)
+     throw std::runtime_error("Invalid JSR lens shading gain");
+    phase.horizontal[size_t(row)*(width/2)+col]=a+(b-a)*fraction;
+   }
+  }
+  offset+=bytes;
+ }
+ if(offset!=length)throw std::runtime_error("Unexpected JSR lens shading data");
+}
+
+struct CameraRaw : LibRaw { using LibRaw::adjust_bl; };
 struct Raw {
  spk_engine*spectralEngine=nullptr;
  ~Raw(){if(spectralEngine)spk_engine_destroy(spectralEngine);}
  int decoding=-1;std::unique_ptr<neural::Session> bayerNet;std::unique_ptr<neural::CompactSession> compact;
  vector<float> cameraRgb;
- jxldng::Bytes decodedTiff;LibRaw lib;int w,h,rw,rh,top,left,flip;vector<Gain>gains;vector<float>preview,normalized;int pw=0,ph=0,step=0;uint32_t crc=0;
+ jxldng::Bytes decodedTiff;CameraRaw lib;int w,h,rw,rh,top,left,flip;vector<Gain>gains;vector<float>preview,normalized;int pw=0,ph=0,step=0;uint32_t crc=0;
  int color(int y,int x){int c=lib.COLOR(y+top,x+left);return c==3?1:c;}
  void opcodes(){
   auto&lev=lib.imgdata.color.dng_levels;
@@ -48,15 +93,17 @@ struct Raw {
    }
   }
  }
- float sample(int y,int x){
-  if(!normalized.empty())return normalized[size_t(y)*w+x];
-  int yy=y+top,xx=x+left,c=lib.COLOR(yy,xx);auto&d=lib.imgdata.color;auto&l=d.dng_levels;
+ float sample(int y,int x,uint8_t* censor=nullptr){
+  if(!censor&&!normalized.empty())return normalized[size_t(y)*w+x];
+  int yy=y+top,xx=x+left,c=lib.COLOR(yy,xx);auto&l=lib.imgdata.color.dng_levels;
   float black=l.dng_fblack+l.dng_fcblack[c];int bh=int(l.dng_fcblack[4]),bw=int(l.dng_fcblack[5]);
   if(bh>0&&bw>0&&6+bh*bw<LIBRAW_CBLACK_SIZE)black+=l.dng_fcblack[6+(yy%bh)*bw+xx%bw];
   float white=l.dng_whitelevel[0];if(!(white>black))throw std::runtime_error("Invalid per-file black/white levels");
-  float v=(lib.imgdata.rawdata.raw_image[size_t(yy)*(lib.imgdata.sizes.raw_pitch/2)+xx]-black)/(white-black);
-  for(auto&g:gains)if(yy>=g.top&&yy<g.bottom&&xx>=g.left&&xx<g.right&&(yy-g.top)%g.rp==0&&(xx-g.left)%g.cp==0){
-   double gx=std::clamp(((xx+.5)/rw-g.ox)/g.sx,0.,double(g.w-1)),gy=std::clamp(((yy+.5)/rh-g.oy)/g.sy,0.,double(g.h-1));int ix=int(gx),iy=int(gy),jx=std::min(ix+1,g.w-1),jy=std::min(iy+1,g.h-1);float a=gx-ix,b=gy-iy;
+  const auto code=lib.imgdata.rawdata.raw_image[size_t(yy)*(lib.imgdata.sizes.raw_pitch/2)+xx];
+  float v=(code-black)/(white-black);
+  if(censor){*censor=code>=white?1:code==0?2:0;return v;}
+  for(auto&g:gains)if(y>=g.top&&y<g.bottom&&x>=g.left&&x<g.right&&(y-g.top)%g.rp==0&&(x-g.left)%g.cp==0){
+   double gx=std::clamp(((x+.5)/w-g.ox)/g.sx,0.,double(g.w-1)),gy=std::clamp(((y+.5)/h-g.oy)/g.sy,0.,double(g.h-1));int ix=int(gx),iy=int(gy),jx=std::min(ix+1,g.w-1),jy=std::min(iy+1,g.h-1);float a=gx-ix,b=gy-iy;
    v*=((1-a)*g.data[iy*g.w+ix]+a*g.data[iy*g.w+jx])*(1-b)+((1-a)*g.data[jy*g.w+ix]+a*g.data[jy*g.w+jx])*b;
   }return v;
  }
@@ -91,24 +138,80 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_prismraw_camera_NativeRaw_open(JNIEn
   if(r->w<4||r->h<4)throw std::runtime_error("Invalid active area");r->opcodes();r->crc=crc32(0,0,0);for(int y=0;y<r->rh;y++)r->crc=crc32(r->crc,(Bytef*)(d.rawdata.raw_image+size_t(y)*d.sizes.raw_pitch/2),r->rw*2);
   return reinterpret_cast<jlong>(r);
  }catch(...){delete r;throw;}}catch(const std::exception&x){fail(e,x);return 0;}}
-extern "C" JNIEXPORT jintArray JNICALL Java_com_prismraw_camera_NativeRaw_k14Mosaic(JNIEnv* e,jclass,jlong handle,jstring output){
+static jintArray writeMosaic(JNIEnv* e,jlong handle,jstring output,jstring censor,jstring sensorCodes=nullptr){
  try {
   auto* raw=reinterpret_cast<Raw*>(handle);
   const char* path=e->GetStringUTFChars(output,nullptr);
   if(!path)return nullptr;
   FILE* file=fopen(path,"wb");e->ReleaseStringUTFChars(output,path);
   if(!file)throw std::runtime_error("Cannot create temporary sensor plane");
+  FILE* flags=nullptr;
+  if(censor){
+   const char* flagPath=e->GetStringUTFChars(censor,nullptr);
+   if(flagPath){flags=fopen(flagPath,"wb");e->ReleaseStringUTFChars(censor,flagPath);}
+   if(!flags){fclose(file);throw std::runtime_error("Cannot create temporary clipping plane");}
+  }
+  FILE* codes=nullptr;
+  if(sensorCodes){
+   const char* codesPath=e->GetStringUTFChars(sensorCodes,nullptr);
+   if(codesPath){codes=fopen(codesPath,"wb");e->ReleaseStringUTFChars(sensorCodes,codesPath);}
+   if(!codes){if(flags)fclose(flags);fclose(file);throw std::runtime_error("Cannot create Classic sensor plane");}
+  }
   bool ok=true;
   try {
    std::vector<float> row(raw->w);
+   std::vector<uint8_t> mask(flags?raw->w:0);
+   auto& input=raw->lib.imgdata;
    for(int y=0;y<raw->h;y++){
-    for(int x=0;x<raw->w;x++)row[x]=raw->sample(y,x);
-    if(fwrite(row.data(),sizeof(float),row.size(),file)!=row.size()){ok=false;break;}
+    for(int x=0;x<raw->w;x++)row[x]=raw->sample(y,x,flags?&mask[x]:nullptr);
+    const auto* sensor=input.rawdata.raw_image+size_t(y+raw->top)*(input.sizes.raw_pitch/2)+raw->left;
+    if(fwrite(row.data(),sizeof(float),row.size(),file)!=row.size()||
+       (flags&&fwrite(mask.data(),1,mask.size(),flags)!=mask.size())||
+       (codes&&fwrite(sensor,sizeof(uint16_t),row.size(),codes)!=row.size())){ok=false;break;}
    }
-  }catch(...){fclose(file);throw;}
+  }catch(...){if(codes)fclose(codes);if(flags)fclose(flags);fclose(file);throw;}
+  if(codes)ok=(fclose(codes)==0)&&ok;
+  if(flags)ok=(fclose(flags)==0)&&ok;
   if(fclose(file)!=0||!ok)throw std::runtime_error("Incomplete temporary sensor plane");
   jint phase[4]={raw->color(0,0),raw->color(0,1),raw->color(1,0),raw->color(1,1)};
   auto result=e->NewIntArray(4);if(result)e->SetIntArrayRegion(result,0,4,phase);return result;
+ }catch(const std::exception& x){fail(e,x);return nullptr;}
+}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_prismraw_camera_NativeRaw_k14Mosaic(JNIEnv* e,jclass,jlong h,jstring output){
+ return writeMosaic(e,h,output,nullptr);
+}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_prismraw_camera_NativeRaw_n7Mosaic(JNIEnv* e,jclass,jlong h,jstring output,jstring censor,jstring sensorCodes){
+ return writeMosaic(e,h,output,censor,sensorCodes);
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_classicSpec(JNIEnv* e,jclass,jlong handle){
+ try {
+  auto& lib=reinterpret_cast<Raw*>(handle)->lib;
+  auto& color=lib.imgdata.color;
+  const auto& raw=lib.imgdata.rawdata.color;
+  unsigned previous=color.black,channels[LIBRAW_CBLACK_SIZE];
+  std::memcpy(channels,color.cblack,sizeof(channels));
+  lib.adjust_bl();
+  unsigned adjusted[4];
+  std::copy_n(color.cblack,4,adjusted);
+  color.black=previous;
+  std::memcpy(color.cblack,channels,sizeof(channels));
+  const bool perChannel=std::all_of(raw.linear_max,raw.linear_max+4,[](auto level){return level>0;});
+  if(!std::isfinite(raw.cam_mul[1])||raw.cam_mul[1]<=0)throw std::runtime_error("Invalid RAW white balance");
+  std::ostringstream json;
+  json.precision(10);
+  json<<"[";
+  for(int phase=0;phase<4;phase++){
+   const int c=lib.COLOR(phase/2,phase%2);
+   const auto black=adjusted[c];
+   auto white=perChannel?unsigned(raw.linear_max[c]):raw.maximum;
+   if(white<=black)white=raw.maximum;
+   if(white<=black||white>65535)throw std::runtime_error("Invalid Classic black/white levels");
+   const float wb=raw.cam_mul[c];
+   if(c!=3&&(!std::isfinite(wb)||wb<=0))throw std::runtime_error("Invalid RAW white balance");
+   json<<(phase?",":"")<<"["<<black<<","<<white-black<<","<<(wb>0?double(wb)/raw.cam_mul[1]:1.)<<"]";
+  }
+  json<<"]";
+  return e->NewStringUTF(json.str().c_str());
  }catch(const std::exception& x){fail(e,x);return nullptr;}
 }
 extern "C" JNIEXPORT void JNICALL Java_com_prismraw_camera_NativeRaw_close(JNIEnv*,jclass,jlong h){delete reinterpret_cast<Raw*>(h);}
@@ -136,7 +239,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_jsrPrevi
    return Mapping(addr,[bytes](void* p){munmap(p,bytes);});
   };
   const size_t pixels=size_t(width)*height, outputBytes=pixels*3;
-  auto lut=map(lutFd,lutBytes,PROT_READ,MAP_PRIVATE);
+  struct stat lutInfo{};
+  const size_t maxLutBytes=lutBytes+4+4*(16+76+256*256*4);
+  if(fstat(lutFd,&lutInfo)!=0||lutInfo.st_size<off_t(lutBytes)||lutInfo.st_size>off_t(maxLutBytes))
+   throw std::runtime_error("Invalid JSR preview lookup table size");
+  auto lut=map(lutFd,size_t(lutInfo.st_size),PROT_READ,MAP_PRIVATE);
+  PreviewGain gains[4];
+  if(lutInfo.st_size>off_t(lutBytes))
+   previewGains(static_cast<const unsigned char*>(lut.get())+lutBytes,
+                size_t(lutInfo.st_size)-lutBytes,width,height,gains);
   auto input=map(rawFd,pixels*sizeof(uint16_t),PROT_READ,MAP_PRIVATE);
   auto* raw=static_cast<const uint16_t*>(input.get());
   auto* linear=static_cast<const float*>(lut.get());
@@ -162,6 +273,17 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_prismraw_camera_NativeRaw_jsrPrevi
     for(int x=0;x<width;x+=2){
      normalized[base+x]=phase[raw[base+x]];
      normalized[base+x+1]=phase[entries+raw[base+x+1]];
+    }
+    for(int parity=0;parity<2;parity++){
+     const auto& gain=gains[(y&1)*2+parity];
+     if(!gain.rows)continue;
+     const double coord=std::clamp((((y+.5)/height)-gain.origin)/gain.spacing,0.,double(gain.rows-1));
+     const int first=int(coord),next=std::min(first+1,gain.rows-1);
+     const float fraction=float(coord-first);
+     const float* a=gain.horizontal.data()+size_t(first)*(width/2);
+     const float* b=gain.horizontal.data()+size_t(next)*(width/2);
+     for(int col=0;col<width/2;col++)
+      normalized[base+2*col+parity]*=a[col]+(b[col]-a[col])*fraction;
     }
    }
    readyRows=end;

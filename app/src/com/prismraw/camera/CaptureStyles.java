@@ -11,6 +11,45 @@ import android.widget.*;
 
 /** Single-shot rendering choices. Film stock indices match saved darkroom recipes. */
 final class CaptureStyles {
+    static final int NONE = 0, FILM = 1, GREEN_MONO = 2, DAYLIGHT = 6, LOW_LIGHT = 7, JTL = 9;
+
+    static boolean supported(int style) {
+        return style == NONE || style == FILM || style == GREEN_MONO || style == DAYLIGHT
+            || style == LOW_LIGHT || style == JTL;
+    }
+
+    static String instantPreset(int style) {
+        if (style == DAYLIGHT) return "high";
+        if (style == LOW_LIGHT) return "low";
+        return null;
+    }
+
+    static String jtlProfile(Activity activity) {
+        return activity.getSharedPreferences("processing", 0).getString("jtlLook", "vivid");
+    }
+
+    static final class Shot {
+        final int style, stock;
+        final String jtlProfile;
+
+        Shot(int style, int stock, String jtlProfile) {
+            this.style = style;
+            this.stock = stock;
+            this.jtlProfile = jtlProfile;
+        }
+
+        EditRecipe jpegRecipe() {
+            EditRecipe recipe = new EditRecipe();
+            if (style == FILM) {
+                recipe.mode = 3;
+                recipe.filmStock = stock;
+            } else if (style == GREEN_MONO) {
+                recipe.mode = 2;
+            }
+            return recipe;
+        }
+    }
+
     interface Selection { void apply(int mode, int stock); }
 
     static void show(Activity activity, int mode, int stock, Selection selection) {
@@ -28,6 +67,8 @@ final class CaptureStyles {
         header.addView(Ui.title(activity, "滤镜库", 22, Ui.FOREGROUND), new LinearLayout.LayoutParams(0,-2,1));
         header.addView(Ui.button(activity,"收起",false,true,v -> dialog.dismiss()));
         sheet.addView(header,new LinearLayout.LayoutParams(-1,Ui.dp(activity,64)));
+        sheet.addView(Ui.text(activity,"用于单帧照片",12,Ui.DIM));
+        Ui.gap(sheet,8);
         Button none=Ui.button(activity,"无滤镜"+(mode==0?"  ✓":""),mode==0,true,v->{selection.apply(0,stock);dialog.dismiss();});none.setContentDescription("无滤镜");sheet.addView(none,new LinearLayout.LayoutParams(-1,Ui.dp(activity,48)));Ui.gap(sheet,14);
         sheet.addView(Ui.title(activity,"一瞬",16,Ui.FOREGROUND));Ui.gap(sheet,8);
         LinearLayout instant=Ui.row(activity);android.graphics.Bitmap snapshot=activity instanceof MainActivity?((MainActivity)activity).filterPreviewFrame():null;
@@ -36,8 +77,6 @@ final class CaptureStyles {
         LinearLayout jtl=Ui.row(activity);String look=activity.getSharedPreferences("processing",0).getString("jtlLook","vivid");
         for(int i=0;i<2;i++){final String profile=i==0?"vivid":"classic";boolean chosen=mode==9&&profile.equals(look);Button key=Ui.button(activity,(i==0?"生动":"经典")+(chosen?"  ✓":""),chosen,true,v->{activity.getSharedPreferences("processing",0).edit().putString("jtlLook",profile).apply();selection.apply(9,stock);dialog.dismiss();});key.setTag("camera_jtl_"+profile);LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,Ui.dp(activity,50),1);if(i==1)size.leftMargin=Ui.dp(activity,8);jtl.addView(key,size);}sheet.addView(jtl);Ui.gap(sheet,18);
         sheet.addView(Ui.text(activity,"JTL 保留原始 DNG，在图库点击“开始JTL显影”。",12,Ui.DIM));Ui.gap(sheet,18);
-        sheet.addView(Ui.title(activity,"云端二瞬",16,Ui.FOREGROUND));Ui.gap(sheet,8);
-        Button cloud=Ui.button(activity,"云端二瞬"+(mode==8?"  ✓":""),mode==8,true,v->{selection.apply(8,stock);dialog.dismiss();});cloud.setContentDescription("选择云端二瞬滤镜");sheet.addView(cloud,new LinearLayout.LayoutParams(-1,Ui.dp(activity,50)));Ui.gap(sheet,6);sheet.addView(Ui.text(activity,"保留原始 DNG，在图库点击“开始二瞬显影”。登录自己的小米账号后上传。",12,Ui.DIM));Ui.gap(sheet,18);
         LinearLayout styles = Ui.row(activity);
         for (int index : new int[]{2}) {
             boolean chosen = mode == index;

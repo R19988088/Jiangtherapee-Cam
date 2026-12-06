@@ -16,6 +16,64 @@ import classic_dng_profile as profile
 from raw_core import Reader
 
 
+def lens_shading_opcodes(path, shape, source_crop):
+    """Move the reference capture's Camera2 Bayer gain maps to the output grid."""
+    with tifffile.TiffFile(path) as f:
+        raw = next(p for p in profile._dng_page_candidates(f) if p.photometric == 32803)
+        tag = raw.tags.get(51009)
+        if tag is None:
+            return b''
+        active = raw.tags.get(50829)
+        top, left, bottom, right = active.value if active is not None else (0, 0, *raw.shape)
+        data = tag.value
+    crop_top, crop_left, crop_h, crop_w = source_crop or (top, left, bottom-top, right-left)
+    if not (top <= crop_top < crop_top+crop_h <= bottom and left <= crop_left < crop_left+crop_w <= right):
+        print('JSR lens shading: source crop is outside the active area', flush=True)
+        return b''
+    cy, cx = crop_top-top, crop_left-left
+    h, w = shape
+    maps = {}
+    if len(data) < 4:
+        return b''
+    count, = struct.unpack_from('>I', data)
+    if count > 256:
+        return b''
+    offset = 4
+    for _ in range(count):
+        if len(data)-offset < 16:
+            return b''
+        opcode, version, flags, size = struct.unpack_from('>4I', data, offset)
+        offset += 16
+        body = data[offset:offset+size]
+        offset += size
+        if len(body) != size:
+            return b''
+        if opcode != 9:
+            continue
+        if size < 76:
+            return b''
+        y, x, y_end, x_end, plane, planes, dy, dx, rows, cols, sy, sx, oy, ox, mp = struct.unpack_from('>10I4dI', body)
+        if not (y < 2 and x < 2 and (y_end, x_end) == (bottom-top, right-left)
+                and (plane, planes, dy, dx, mp) == (0, 1, 2, 2, 1)
+                and 1 <= rows <= 256 and 1 <= cols <= 256 and size == 76 + 4*rows*cols
+                and np.isfinite([sy, sx, oy, ox]).all() and sy > 0 and sx > 0):
+            print('JSR lens shading: unsupported GainMap geometry', flush=True)
+            return b''
+        values = np.frombuffer(body, dtype='>f4', offset=76)
+        if not (np.isfinite(values).all() and values.min() > 0 and values.max() <= 64):
+            print('JSR lens shading: invalid GainMap coefficients', flush=True)
+            return b''
+        phase = ((y-cy) % 2, (x-cx) % 2)
+        if phase in maps:
+            print('JSR lens shading: duplicate Bayer phase', flush=True)
+            return b''
+        ay, ax = (bottom-top)/crop_h, (right-left)/crop_w
+        geometry = struct.pack('>10I4dI', *phase, h, w, plane, planes, dy, dx, rows, cols,
+                               sy*ay, sx*ax, oy*ay-cy/crop_h, ox*ax-cx/crop_w, mp)
+        maps[phase] = struct.pack('>4I', opcode, version, flags, size) + geometry + body[76:]
+    return struct.pack('>I', len(maps)) + b''.join(maps.values()) if maps else b''
+
+
 def encode_jpeg(srgb):
     library = os.environ.get('JTL_LIB')
     native = Path(library)/'libJCamJsrJpeg.so' if library else None
@@ -85,8 +143,9 @@ def write_container(dest, pixels, shape, jpeg, lut, gain, ref, spec):
         return packed
 
     tags = [t for t in profile.dng_ifd0_tags() if t[0] not in (274, 50730)]
+    baseline = spec.get('baselineExposure', profile.baseline_exposure(gain))
     tags.extend([(274, 3, 1, ref.orientation, True), (50970, 4, 1, 2, True),
-                 (50730, 10, 1, profile.to_srational([profile.baseline_exposure(gain)]), True)])
+                 (50730, 10, 1, profile.to_srational([baseline]), True)])
     iso = int(spec['iso'])
     if 0 < iso < 65536:
         tags.append((34855, 3, 1, iso, True))
@@ -104,6 +163,9 @@ def write_container(dest, pixels, shape, jpeg, lut, gain, ref, spec):
     except KeyError:
         compressors._codecs[7] = encode_jpeg
     # Classic supports uncompressed CFA strips as its lossless fallback.
+    shading = getattr(ref, 'lens_shading', b'')
+    if shading:
+        raw_tags.append((51009, 7, len(shading), shading, True))
     with tifffile.TiffWriter(dest, byteorder='<') as f:
         f.write(data=iter([jpeg]), shape=(h,w,3), dtype='uint8', photometric='ycbcr', compression=7,
                 rowsperstrip=h, subsampling=(1,1), subfiletype=1, subifds=1, software='JSR V19.2.1',
@@ -117,6 +179,8 @@ def write_container(dest, pixels, shape, jpeg, lut, gain, ref, spec):
             raise ValueError('Invalid JSR JPEG preview IFD')
         if raw.shape != shape or raw.photometric != 32803 or tuple(raw.tags[33422].value) != phase:
             raise ValueError('Invalid JSR CFA SubIFD')
+        if shading and raw.tags[51009].value != shading:
+            raise ValueError('Invalid JSR lens shading opcodes')
     with Reader(dest) as f:
         data = f.raw_image_visible
         if data is None or data.shape != shape:
@@ -136,10 +200,16 @@ def prepare_export(job, source, shape, ref):
     wb_max = float(wb.max())
     phase = ['RGB'.index(color) for color in ref.cfa]
     linear = lut.astype('f')*(wb[phase, None]/(65535*wb_max))
-    linear.astype('<f4').tofile(job/'preview-lut.f32')
+    ref.lens_shading = lens_shading_opcodes(source, shape, getattr(ref, 'source_crop', None))
+    with (job/'preview-lut.f32').open('wb') as preview_lut:
+        linear.astype('<f4').tofile(preview_lut)
+        preview_lut.write(ref.lens_shading)
+    if ref.lens_shading:
+        print(f'JSR lens shading: {struct.unpack_from(">I", ref.lens_shading)[0]} Bayer gain maps', flush=True)
     request = job/'preview-request.json'
     pending = request.with_suffix('.tmp')
     matrix = profile.thumbnail_matrix(profile)*(wb_max/wb)[None, :]
+    matrix *= getattr(ref, 'preview_gain', 1.)
     pending.write_text(json.dumps(dict(width=shape[1], height=shape[0], matrix=matrix.ravel().tolist(),
                                        unit=wb_max/65535, redPhase=ref.cfa.index('R'))), encoding='utf8')
     pending.replace(request)
@@ -162,4 +232,6 @@ def export(job, shape, ref, spec, lut, gain):
         codes.unlink()
         write_container(job/(variant+'.dng'), job/(variant+'.u16'), shape, jpeg, lut, gain, ref, spec)
         (job/(variant+'.u16')).unlink()
-        print(f'JSR_STAGE jpeg_{variant}={encoded-mark:.3f} dng_{variant}={monotonic()-encoded:.3f}', flush=True)
+        packed = monotonic()
+        (job/(variant+'.jpg')).write_bytes(jpeg)
+        print(f'JSR_STAGE jpeg_{variant}={encoded-mark:.3f} dng_{variant}={packed-encoded:.3f}', flush=True)

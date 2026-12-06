@@ -11,12 +11,91 @@ import android.util.SizeF;
 import java.util.*;
 import org.json.*;
 
-/** Camera2 routes and bounded stream combinations for rear Bayer capture. */
+/** Camera2 routes and bounded stream combinations for Bayer capture. */
 final class CameraCatalog {
     static final class Stream {
         final int format;
         final Size raw, preview;
-        Stream(int format,Size raw,Size preview){this.format=format;this.raw=raw;this.preview=preview;}
+        final boolean maximumResolution, previewInMaximumMode, preferredPreview, remosaic;
+        Stream(int format, Size raw, Size preview, boolean maximumResolution, boolean previewInMaximumMode,
+               boolean preferredPreview, boolean remosaic) {
+            this.remosaic = remosaic;
+            this.format = format;
+            this.raw = raw;
+            this.preview = preview;
+            this.maximumResolution = maximumResolution;
+            this.previewInMaximumMode = previewInMaximumMode;
+            this.preferredPreview = preferredPreview;
+        }
+        boolean highResolution() { return maximumResolution || pixels(raw) > 32_000_000; }
+        String outputId() { return highResolution() ? "raw:" + raw : Output.DEFAULT.id; }
+        String exactId() { return "stream:" + format + ":" + raw + ":" + maximumResolution; }
+    }
+
+    static final class Output {
+        static final Output DEFAULT = new Output("default", "默认 RAW", null);
+        final String id, label, rawId;
+        final VendorDcg dcg;
+        final CameraProfile profile;
+
+        Output(String id, String label, VendorDcg dcg) {
+            this(id, label, dcg, null);
+        }
+
+        Output(String id, String label, VendorDcg dcg, CameraProfile profile) {
+            this.id = dcg == null ? id : dcg.id() + "/" + id;
+            this.rawId = id;
+            this.label = label;
+            this.dcg = dcg;
+            this.profile = profile;
+        }
+    }
+
+    static List<Output> outputs(CameraEngine.Lens lens) {
+        Map<String, Output> choices = new LinkedHashMap<>();
+        for (CameraEngine.Lens route = lens; route != null; route = route.alternative) {
+            Set<String> seen = new HashSet<>();
+            for (Stream stream : route.streams) {
+                if (!seen.add(stream.exactId())) continue;
+                String rawId = stream.outputId();
+                String size = stream.highResolution()
+                        ? String.format(Locale.US, " · %.1f MP · %s", pixels(stream.raw) / 1e6, stream.raw) : "";
+                choices.computeIfAbsent(rawId, key -> stream.highResolution()
+                        ? new Output(key, "高像素 RAW" + size, null) : Output.DEFAULT);
+                String exactLabel = String.format(Locale.US, "%s · %s · %.1f MP%s",
+                        stream.format == ImageFormat.RAW_SENSOR ? "RAW_SENSOR" :
+                            stream.format == ImageFormat.RAW12 ? "RAW12" : "RAW10",
+                        stream.raw, pixels(stream.raw) / 1e6, stream.maximumResolution ? " · 最大读出" : "");
+                choices.computeIfAbsent(stream.exactId(), key -> new Output(key, exactLabel, null));
+                if (stream.format != ImageFormat.RAW_SENSOR) continue;
+                for (VendorDcg dcg : route.dcgModes) {
+                    String label = dcg.lofic ? "LOFIC · 单 RAW 会话请求" : "DCG HDR · " + dcg.bits() + " 位请求";
+                    Output hdr = new Output(rawId, label + size, dcg);
+                    choices.putIfAbsent(hdr.id, hdr);
+                }
+            }
+        }
+        List<Output> outputs = new ArrayList<>();
+        if (choices.remove(Output.DEFAULT.id) != null) outputs.add(Output.DEFAULT);
+        outputs.addAll(choices.values());
+        return outputs;
+    }
+
+    static boolean supports(CameraEngine.Lens route, Stream stream, Output output) {
+        if (stream.remosaic && (output.profile != null || output.dcg != null)) return false;
+        if (output.profile != null) return output.profile.supports(route, stream);
+        if (!stream.preferredPreview) return false;
+        return (stream.outputId().equals(output.rawId) || stream.exactId().equals(output.rawId)) && (output.dcg == null
+                || (stream.format == ImageFormat.RAW_SENSOR
+                    && route.dcgModes.stream().anyMatch(mode -> mode.id().equals(output.dcg.id()))));
+    }
+
+    static boolean supportsBurst(CameraEngine.Lens lens) {
+        for (CameraEngine.Lens route = lens; route != null; route = route.alternative) {
+            if (route.manual() && route.streams.stream().anyMatch(stream -> !stream.highResolution()
+                    && JsrSfBurst.supports(stream.format, stream.raw.getWidth(), stream.raw.getHeight()))) return true;
+        }
+        return false;
     }
 
     private static long pixels(Size s){return (long)s.getWidth()*s.getHeight();}
@@ -29,8 +108,7 @@ final class CameraCatalog {
     static List<Size> rawChoices(Size[] normal,Size[] high,Size array,Rect active,int format){
         Set<Size> unique=new LinkedHashSet<>();
         for(Size[] group:new Size[][]{normal,high})if(group!=null)for(Size s:group){
-            if(s==null||s.getWidth()<32||s.getHeight()<32||s.getWidth()>12000||s.getHeight()>12000||pixels(s)>32000000L)continue;
-            if(format==ImageFormat.RAW10&&(s.getWidth()%4!=0||s.getHeight()%2!=0))continue;
+            if(!validRawSize(s,format)||pixels(s)>32_000_000)continue;
             unique.add(s);
         }
         List<Size> ranked=new ArrayList<>(unique);
@@ -41,8 +119,61 @@ final class CameraCatalog {
             choices.add(ranked.get(0));
             if(normal!=null)for(Size s:ranked)if(Arrays.asList(normal).contains(s)){choices.add(s);break;}
             choices.add(Collections.min(ranked,Comparator.comparingLong(CameraCatalog::pixels)));
+            choices.addAll(ranked);
         }
         return new ArrayList<>(choices);
+    }
+
+    private static boolean validRawSize(Size size, int format) {
+        return size != null && size.getWidth() >= 32 && size.getHeight() >= 32
+                && pixels(size) <= Integer.MAX_VALUE / 2
+                && (format == ImageFormat.RAW_SENSOR
+                    || (size.getWidth() % 4 == 0 && size.getHeight() % 2 == 0));
+    }
+
+    private static void addStreams(List<Stream> streams, StreamConfigurationMap map, Size[] previews,
+                                   CameraCharacteristics sensor, int format, boolean maxMode, boolean direct) {
+        Size[] normal = sizes(map, format, false), slow = sizes(map, format, true);
+        Set<Size> selected = new LinkedHashSet<>();
+        if (!maxMode) {
+            selected.addAll(rawChoices(normal, slow,
+                    sensor.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE),
+                    sensor.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE), format));
+        }
+        Set<Size> high = new TreeSet<>(Comparator.comparingLong(CameraCatalog::pixels).reversed()
+                .thenComparingInt(Size::getWidth));
+        for (Size[] group : new Size[][]{normal, slow}) {
+            if (group == null) continue;
+            for (Size size : group) {
+                if (validRawSize(size, format) && (maxMode || pixels(size) > 32_000_000)) high.add(size);
+            }
+        }
+        selected.addAll(high);
+        Size[] maximumPreviews = maxMode && format == ImageFormat.RAW_SENSOR
+                && map.isOutputSupportedFor(SurfaceTexture.class) ? map.getOutputSizes(SurfaceTexture.class) : null;
+        Set<Size> sharedPreviews = maximumPreviews == null ? Collections.emptySet()
+                : new HashSet<>(Arrays.asList(maximumPreviews));
+        Size[] shared = Arrays.stream(previews).filter(sharedPreviews::contains).toArray(Size[]::new);
+        boolean remosaic = maxMode && direct && format == ImageFormat.RAW_SENSOR
+                && has(sensor.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES),
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_REMOSAIC_REPROCESSING);
+        Size[] remosaicInputs = remosaic ? map.getInputSizes(ImageFormat.RAW_SENSOR) : null;
+        if (remosaicInputs != null && !has(map.getValidOutputFormatsForInput(ImageFormat.RAW_SENSOR), ImageFormat.RAW_SENSOR))
+            remosaicInputs = null;
+        for (Size raw : selected) {
+            // With a shared non-RAW target, Android can provide remosaiced Bayer at full resolution.
+            addPreviewStreams(streams,format,raw,shared,true,true,false);
+            if (remosaicInputs != null && Arrays.asList(remosaicInputs).contains(raw))
+                addPreviewStreams(streams,format,raw,previews,true,false,true);
+            addPreviewStreams(streams,format,raw,previews,maxMode,false,false);
+        }
+    }
+    private static void addPreviewStreams(List<Stream> streams,int format,Size raw,Size[] offered,
+                                          boolean maximum,boolean shared,boolean remosaic) {
+        List<Size> preferred=previewChoices(offered,raw);
+        for(Size size:preferred)streams.add(new Stream(format,raw,size,maximum,shared,true,remosaic));
+        for(Size size:offered)if(size!=null&&size.getWidth()>0&&size.getHeight()>0&&!preferred.contains(size))
+            streams.add(new Stream(format,raw,size,maximum,shared,false,remosaic));
     }
     static List<Size> previewChoices(Size[] offered,Size raw){
         LinkedHashSet<Size> choices=new LinkedHashSet<>();
@@ -77,30 +208,40 @@ final class CameraCatalog {
             CameraCharacteristics c=manager.getCameraCharacteristics(id);
             Integer facing=c.get(CameraCharacteristics.LENS_FACING);
             if(facing==null)facing=parentFacing;
-            if(facing==null||facing!=CameraCharacteristics.LENS_FACING_BACK)return;
+            if(facing==null||(facing!=CameraCharacteristics.LENS_FACING_BACK&&facing!=CameraCharacteristics.LENS_FACING_FRONT))return;
             Integer cfa=c.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT);
             if(cfa==null||cfa<0||cfa>3)return;
             StreamConfigurationMap map=c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if(map==null)return;
+            CameraCharacteristics owner = id.equals(parent) ? c : manager.getCameraCharacteristics(parent);
             Size[] previews=map.getOutputSizes(SurfaceTexture.class);
+            if((previews==null||previews.length==0)&&!id.equals(parent)){
+                StreamConfigurationMap ownerMap=owner.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                if(ownerMap!=null)previews=ownerMap.getOutputSizes(SurfaceTexture.class);
+            }
             if(previews==null||previews.length==0)return;
-            Size array=c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE);
-            Rect active=c.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE);
-            boolean standard=has(c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES),CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW);
+            StreamConfigurationMap maximum = Build.VERSION.SDK_INT >= 31
+                    && owner.getAvailableCaptureRequestKeys().contains(CaptureRequest.SENSOR_PIXEL_MODE)
+                    ? c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION) : null;
             List<Stream> streams=new ArrayList<>();
-            for(int format:new int[]{ImageFormat.RAW_SENSOR,ImageFormat.RAW10}){
-                if(format==ImageFormat.RAW_SENSOR&&!standard)continue;
-                if(format==ImageFormat.RAW10){
-                    Integer white=c.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL);
-                    if(white==null||white<=0||white>1023||c.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN)==null
-                        ||c.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)==null||c.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1)==null)continue;
-                }
-                for(Size raw:rawChoices(sizes(map,format,false),sizes(map,format,true),array,active,format))
-                    for(Size preview:previewChoices(previews,raw))streams.add(new Stream(format,raw,preview));
+            boolean dynamicWhite=c.getAvailableCaptureResultKeys().contains(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL);
+            for (int format : new int[]{ImageFormat.RAW_SENSOR, ImageFormat.RAW12, ImageFormat.RAW10}) {
+                Integer white = c.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL);
+                if (format != ImageFormat.RAW_SENSOR
+                        && ((white == null || white <= 0 || white >= (format == ImageFormat.RAW10 ? 1024 : 4096)) && !dynamicWhite
+                            || c.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN) == null
+                            || c.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1) == null
+                            || c.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1) == null)) continue;
+                addStreams(streams, map, previews, c, format, false, id.equals(parent));
+                if (maximum != null) addStreams(streams, maximum, previews, c, format, true, id.equals(parent));
             }
             if(streams.isEmpty())return;
+            if(Build.MODEL.toUpperCase(Locale.ROOT).contains("SM-S938")&&"5".equals(id)){
+                streams.sort(Comparator.comparingInt(s->s.format==ImageFormat.RAW_SENSOR
+                        &&s.raw.getWidth()==4080&&s.raw.getHeight()==3060?0:1));
+            }
             float[] f=c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-            CameraEngine.Lens lens=new CameraEngine.Lens(id,parent,c,id.equals(parent)?c:manager.getCameraCharacteristics(parent),streams,f==null||f.length==0?0:f[0]);
+            CameraEngine.Lens lens=new CameraEngine.Lens(id,parent,c,owner,streams,f==null||f.length==0?0:f[0],facing);
             CameraEngine.Lens previous=lenses.get(id);
             if(previous==null)lenses.put(id,lens);
             else {
@@ -109,31 +250,59 @@ final class CameraCatalog {
                 previous.alternative=lens;
             }
             Stream first=streams.get(0);
+            JSONArray streamOptions = new JSONArray();
+            Set<String> seen = new LinkedHashSet<>();
+            for (Stream stream : streams) {
+                String key = stream.format + "/" + stream.raw + "/" + stream.maximumResolution;
+                if (seen.add(key)) streamOptions.put(new JSONObject().put("format", stream.format)
+                        .put("size", stream.raw.toString()).put("maximumResolution", stream.maximumResolution));
+            }
+            JSONArray dcgWords = new JSONArray();
+            JSONArray reportedDcgWords = new JSONArray();
+            for(int word:VendorDcg.reportedModes(c))reportedDcgWords.put(word);
+            boolean lofic=false;
+            for (VendorDcg dcg : lens.dcgModes) {
+                if(dcg.lofic)lofic=true;
+                else dcgWords.put(dcg.word);
+            }
             record.put(new JSONObject().put("id",id).put("openId",parent).put("route",id.equals(parent)?"direct":"physical")
                 .put("size",first.raw.toString()).put("format",first.format).put("combinations",streams.size())
-                .put("cfa",cfa).put("equivalentMm",lens.equivalent).put("manual",lens.manual()));
+                .put("rawStreams",streamOptions)
+                .put("hardwareRemosaic",streams.stream().anyMatch(stream -> stream.remosaic)).put("dcgWords",dcgWords).put("reportedDcgWords",reportedDcgWords)
+                .put("loficSessionRequest",lofic)
+                .put("physicalCameraIds",new JSONArray(c.getPhysicalCameraIds()))
+                .put("physicalRequestKeys",new JSONArray(lens.physicalRequestKeys))
+                .put("vendorRequestKeys",new JSONArray(CameraProfile.vendorNames(owner,false)))
+                .put("vendorSessionKeys",new JSONArray(CameraProfile.vendorNames(owner,true)))
+                .put("facing",facing).put("cfa",cfa).put("equivalentMm",lens.equivalent).put("manual",lens.manual()));
         }catch(CameraAccessException|RuntimeException|JSONException e){
             android.util.Log.w("JCam","Camera2 metadata unavailable: "+parent+" / "+id,e);
         }
     }
     static ArrayList<CameraEngine.Lens> discover(CameraManager m,JSONArray record)throws CameraAccessException{
         String[] ids=m.getCameraIdList();Map<String,CameraEngine.Lens> lenses=new LinkedHashMap<>();
+        Set<String> listed=new HashSet<>(Arrays.asList(ids));
         for(String id:ids)add(m,id,id,null,lenses,record);
         if(houji())for(String id:new String[]{"2","3","4"})add(m,id,id,null,lenses,record);
         for(String parent:ids)try{
             CameraCharacteristics c=m.getCameraCharacteristics(parent);
-            if(has(c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES),CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA))
-                for(String physical:new TreeSet<>(c.getPhysicalCameraIds()))
+            if(has(c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES),CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA)) {
+                for(String physical:new TreeSet<>(c.getPhysicalCameraIds())) {
+                    if(listed.contains(physical))add(m,physical,physical,c.get(CameraCharacteristics.LENS_FACING),lenses,record);
                     add(m,physical,parent,c.get(CameraCharacteristics.LENS_FACING),lenses,record);
+                }
+            }
         }catch(CameraAccessException|RuntimeException ignored){}
         ArrayList<CameraEngine.Lens> out=new ArrayList<>(lenses.values());
-        out.sort(Comparator.comparingDouble(l->l.equivalent>0?l.equivalent:1000+l.focal));
+        out.sort(Comparator.comparingInt((CameraEngine.Lens l)->l.frontFacing?1:0)
+                .thenComparingDouble(l->l.equivalent>0?l.equivalent:1000+l.focal));
         return out;
     }
     static int main(List<CameraEngine.Lens> lenses){
         int best=0;double nearest=Double.MAX_VALUE;
         for(int i=0;i<lenses.size();i++){
             CameraEngine.Lens l=lenses.get(i);
+            if(l.frontFacing)continue;
             if(houji()&&"2".equals(l.id))return i;
             double score=l.equivalent>0?Math.abs(Math.log(l.equivalent/26.0)):100;
             if(score<nearest){nearest=score;best=i;}

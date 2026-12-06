@@ -195,7 +195,6 @@ def prepare_guides(path, metas, tables, d, valid, shot, read, vst_scale, w, h, g
 
 def make_fixture(fixture, paths, spec, lib):
     stage, native = registration_module(lib)
-    from dsp_tables import ClassicTables
     from classic_sharp import input_codes, motion_ratios
 
     with Reader(paths[0]) as raw:
@@ -213,6 +212,7 @@ def make_fixture(fixture, paths, spec, lib):
             ref = read_frame(paths[0], frames[0], reference_codes)
     else:
         ref = read_frame(paths[0], frames[0])
+    ref.source_crop = (top, left, h, w)
     if spec['direct']:
         sw, sh = int(spec['sensorWidth']), int(spec['sensorHeight'])
         if left + w > sw or top + h > sh:
@@ -236,81 +236,11 @@ def make_fixture(fixture, paths, spec, lib):
             lut = np.rint(np.arange(length + 1) * (work_white / length)).astype(np.uint16)
             pixels[y::2, x::2] = lut[pixels[y::2, x::2]]
     print(f'JSR_STAGE prepare={monotonic() - started:.3f} direct={spec["direct"]}', flush=True)
-    tables = ClassicTables()
-    iso = int(spec['iso'])
-    d = tables.build_descriptor(iso_speed=iso)
-    fullwell, read_e, shot, read = measured_ptc(iso, work_white)
-    # Keep the classic guide range so the existing fixed-point thresholds use
-    # the same units. Derive the entire curve from this burst's measured PTC.
-    peak = int(tables.vst_table_4096[-1])
-    tables.vst_table_4096, guide_scale = vst_curve(shot, read, peak)
-    for k in ('bm_ref_roi_xs', 'bm_ref_roi_w', 'bm_subroi_w', 'bm_subpitch_w',
-              'bm_ref_roi_ys', 'bm_ref_roi_h', 'bm_subroi_h', 'bm_subpitch_h'):
-        scale = w / 6008 if k.endswith(('xs', '_w')) else h / 4008
-        d[k] = max(4, 2 * round(d[k] * scale / 2))
-    cv2.setNumThreads(2)
+    parameters = registration_parameters(w, h, int(spec['iso']), work_white)
+    tables, d, _, _, shot, read, _, guide_scale = parameters
     a = monotonic()
-    reg_metas = [SimpleNamespace(ob_rggb_14b=(0,)*4,
-                  wb_rggb_q8=tuple(256 if color == 'G' else round(256*gain)
-                                   for color, gain in zip(m.cfa, m.wb))) for m in metas]
-    times = dict(plane=0., coarse=0., blocks=0.)
-    plane, coarse, match = stage.registration_plane, stage.global_costs, stage.match_blocks
-    native_plane = native.jsr_registration_plane
-    native_plane.argtypes = [ct.c_void_p, ct.c_int, ct.c_int, ct.c_void_p, ct.c_void_p, ct.c_void_p]
-    native_plane.restype = None
-    # The matcher looks up half the summed WB-corrected 2x2 Bayer codes.
-    # Propagate the independent site variances for a locally neutral patch.
-    gains = np.asarray(reg_metas[0].wb_rggb_q8, dtype=np.float64) / 256.
-    reg_shot = shot * gains.sum() / 8.
-    reg_read = read * (gains @ gains) / 4.
-    vst, _ = vst_curve(reg_shot, reg_read, peak)
-    print(f'JSR_PTC iso={iso} fullwell_e={fullwell:.4f} read_e={read_e:.4f} '
-          f'work_white={work_white} shot={shot:.7g} read_var={read:.7g} '
-          f'reg_shot={reg_shot:.7g} reg_read_var={reg_read:.7g}', flush=True)
-
-    def timed(name, fn):
-        def run(*args):
-            began = monotonic()
-            result = fn(*args)
-            times[name] += monotonic()-began
-            return result
-        return run
-
-    def encode_plane(i):
-        dense = np.empty((h, w), np.int16)
-        gains = np.asarray(reg_metas[i].wb_rggb_q8, dtype=np.int32)
-        native_plane(frames[i].ctypes.data, h, w, gains.ctypes.data, vst.ctypes.data, dense.ctypes.data)
-        return dense
-
-    make_plane = timed('plane', encode_plane)
-
-    with ThreadPoolExecutor(max_workers=2) as workers:
-        if spec.get('tca', False):
-            fit = tca_estimator(native)
-            tca_task = workers.submit(fit, frames[0], dict(cfa=ref.cfa, wb=ref.wb, span=ref.span,
-                                                           working_white=work_white), tables, True)
-        else:
-            tca_task = None
-        next_index = 0
-        next_plane = workers.submit(make_plane, 0)
-
-        def take_plane(*args):
-            nonlocal next_index, next_plane
-            result = next_plane.result()
-            next_index += 1
-            if next_index < n:
-                next_plane = workers.submit(make_plane, next_index)
-            return result
-
-        stage.registration_plane = take_plane
-        stage.global_costs = timed('coarse', coarse)
-        stage.match_blocks = timed('blocks', match)
-        try:
-            alignment = stage.run_stage1_alignment(frames, reg_metas, tables, d)
-        finally:
-            stage.registration_plane, stage.global_costs, stage.match_blocks = plane, coarse, match
-        aligned = monotonic()
-        coeffs, tca_report = tca_task.result() if tca_task else (None, {'status': 'off'})
+    alignment, times, coeffs, tca_report, aligned = align_frames(
+        stage, native, frames, metas, parameters, bool(spec.get('tca')), work_white, int(spec['iso']))
     print('JSR_TCA ' + json.dumps(tca_report), flush=True)
     valid = [not f.rejected for f in alignment.frames]
     required = min(n, max(1, d['rel_OKframenum_th']))
@@ -349,7 +279,7 @@ def make_fixture(fixture, paths, spec, lib):
     ob, wb, inverse, scale, lo, hi = input_codes(dict(cfa=ref.cfa, black=ref.black, white=ref.white,
                                                     wb=ref.wb, working_white=work_white), d)
     table[304:311] = [*motion_ratios(wb), d['hheld_RGBG_core1'], d['hheld_RGBG_shiftr'],
-                      d['hheld_rawbuf_h_gain.RB'], d['hheld_rawbuf_coreth.RB'], d['hheld_rawbuf_h_clip.RB']]
+                          d['hheld_rawbuf_h_gain.RB'], d['hheld_rawbuf_coreth.RB'], d['hheld_rawbuf_h_clip.RB']]
     table[320:335] = [*ob, *wb, *inverse, *scale.view(np.int32), lo, hi, 4]
     table[336:339] = [d['hheld_rawbuf_h_gain.G'], d['hheld_rawbuf_coreth.G'], d['hheld_rawbuf_h_clip.G']]
     with fixture.open('r+b') as f:
@@ -359,6 +289,92 @@ def make_fixture(fixture, paths, spec, lib):
         if f.tell() != offset:
             raise RuntimeError('JSR mesh dimensions differ')
     return (2*h, 2*w), ref
+
+
+def registration_parameters(w, h, iso, work_white):
+    from dsp_tables import ClassicTables
+
+    tables = ClassicTables()
+    d = tables.build_descriptor(iso_speed=iso)
+    fullwell, read_e, shot, read = measured_ptc(iso, work_white)
+    peak = int(tables.vst_table_4096[-1])
+    tables.vst_table_4096, guide_scale = vst_curve(shot, read, peak)
+    for k in ('bm_ref_roi_xs', 'bm_ref_roi_w', 'bm_subroi_w', 'bm_subpitch_w',
+              'bm_ref_roi_ys', 'bm_ref_roi_h', 'bm_subroi_h', 'bm_subpitch_h'):
+        scale = w / 6008 if k.endswith(('xs', '_w')) else h / 4008
+        d[k] = max(4, 2 * round(d[k] * scale / 2))
+    return tables, d, fullwell, read_e, shot, read, peak, guide_scale
+
+
+def align_frames(stage, native, frames, metas, parameters, tca, work_white, iso, *, load_codes=None):
+    tables, d, fullwell, read_e, shot, read, peak, _ = parameters
+    n = len(frames)
+    h, w = frames[0].shape
+    cv2.setNumThreads(2)
+    reg_metas = [SimpleNamespace(ob_rggb_14b=(0,)*4,
+                  wb_rggb_q8=tuple(256 if color == 'G' else round(256*gain)
+                                   for color, gain in zip(m.cfa, m.wb))) for m in metas]
+    times = dict(plane=0., coarse=0., blocks=0.)
+    plane, coarse, match = stage.registration_plane, stage.global_costs, stage.match_blocks
+    native_plane = native.jsr_registration_plane
+    native_plane.argtypes = [ct.c_void_p, ct.c_int, ct.c_int, ct.c_void_p, ct.c_void_p, ct.c_void_p]
+    native_plane.restype = None
+    # The matcher looks up half the summed WB-corrected 2x2 Bayer codes.
+    # Propagate the independent site variances for a locally neutral patch.
+    gains = np.asarray(reg_metas[0].wb_rggb_q8, dtype=np.float64) / 256.
+    reg_shot = shot * gains.sum() / 8.
+    reg_read = read * (gains @ gains) / 4.
+    vst, _ = vst_curve(reg_shot, reg_read, peak)
+    print(f'JSR_PTC iso={iso} fullwell_e={fullwell:.4f} read_e={read_e:.4f} '
+          f'work_white={work_white} shot={shot:.7g} read_var={read:.7g} '
+          f'reg_shot={reg_shot:.7g} reg_read_var={reg_read:.7g}', flush=True)
+
+    def timed(name, fn):
+        def run(*args):
+            began = monotonic()
+            result = fn(*args)
+            times[name] += monotonic()-began
+            return result
+        return run
+
+    def encode_plane(i):
+        codes = frames[i] if load_codes is None else load_codes(i)
+        dense = np.empty((h, w), np.int16)
+        gains = np.asarray(reg_metas[i].wb_rggb_q8, dtype=np.int32)
+        native_plane(codes.ctypes.data, h, w, gains.ctypes.data, vst.ctypes.data, dense.ctypes.data)
+        return dense
+
+    make_plane = timed('plane', encode_plane)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        if tca:
+            fit = tca_estimator(native)
+            ref = metas[0]
+            tca_task = workers.submit(fit, frames[0], dict(cfa=ref.cfa, wb=ref.wb, span=ref.span,
+                                                           working_white=work_white), tables, True)
+        else:
+            tca_task = None
+        next_index = 0
+        next_plane = workers.submit(make_plane, 0)
+
+        def take_plane(*args):
+            nonlocal next_index, next_plane
+            result = next_plane.result()
+            next_index += 1
+            if next_index < n:
+                next_plane = workers.submit(make_plane, next_index)
+            return result
+
+        stage.registration_plane = take_plane
+        stage.global_costs = timed('coarse', coarse)
+        stage.match_blocks = timed('blocks', match)
+        try:
+            alignment = stage.run_stage1_alignment(frames, reg_metas, tables, d)
+        finally:
+            stage.registration_plane, stage.global_costs, stage.match_blocks = plane, coarse, match
+        aligned = monotonic()
+        coeffs, tca_report = tca_task.result() if tca_task else (None, {'status': 'off'})
+    return alignment, times, coeffs, tca_report, aligned
 
 
 if __name__ == '__main__':

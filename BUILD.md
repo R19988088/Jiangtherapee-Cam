@@ -1,4 +1,12 @@
-# 构建 code27
+# 构建 Jiangtherapee Cam
+
+## JCAMR6.4.1
+
+发布标签 `JCAMR6.4.1` 对应这次 JSR N7 与滤镜更新。Android 源码在 `app/src/`，N7 原生实现和 OpenCL 内核分别在 `native/n7v5.cpp` 和 `app/assets/n7v5/kernels.cl`，Python 运行模块在 `mobile-jsr-sf/`。R6.2 系列的打包入口为 `python -B tools/build_r62.py --help`。
+
+已验证的发行 APK 使用既有 R6.4 运行时的资源和依赖。构建需要 Android 35 工具链、JDK 17、Java 依赖、匹配的 R6 基础 APK、两份 N7 TFLite 模型、原生库与自己的签名密钥。打包入口的输出目录也接收已编译的 `libprism.so` 和 `libJCamN7.so`。模型与第三方运行时随发行 APK 分发。
+
+## 构建 code27
 
 本仓库包含 code27 使用的 Android Java 源码、资源和清单，M9 RAW 前后处理 Python/C++ 源码、NPU 图像适配源码，以及实际打包的 JTL Python 模块。
 

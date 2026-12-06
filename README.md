@@ -1,5 +1,15 @@
 # Jiangtherapee Cam · JCam
 
+## JCAMR6.4.1
+
+[下载 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/JCAMR6.4.1/JCAMR6.4.1.apk) · [发布说明与 SHA-256](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/JCAMR6.4.1)
+
+相机提供单帧 DNG 与 JSR N7。JSR N7 连拍 20 张并筛选清晰帧，向相册保存合成 DNG 与 JPEG。右下角滤镜库用于单帧照片，保留一瞬、JTL、绿色黑白和光谱胶片。此版隐藏云端二瞬入口，旧设置若选中了它会回到无滤镜。
+
+此预发布版已在小米 14 上验证。适用于 Android 10+ ARM64，应用内显示 JCAMR6.2（版本码 29）。[R6.4.1 源码与构建说明](BUILD.md#jcamr641)
+
+## code27 历史版本
+
 [下载 JSR‑SF 测试版 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v0.14.0-jsr-sf-bayer-code27/JCam-code27-signed.apk) · [查看 JSR‑SF 发布说明](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-jsr-sf-bayer-code27) · [一瞬 code27 发布页](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v0.14.0-instant-code27)
 
 JSR‑SF 默认连拍 10 张，输出 2× Bayer DNG，保留原片的 RGGB、BGGR、GRBG 或 GBRG 排列。启用模式时，顶部菜单提示「请手持拍摄，勿使用三脚架」。倍率色差校正默认开启，高级去伪影默认关闭，开启后保留标准和去伪影两份 DNG。触摸取景画面指定对焦位置，构图线由顶部按钮控制。JSR‑SF 已在小米 14 上实测。
@@ -19,7 +29,7 @@ code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬、JTL 本地
 
 ## 源码
 
-当前 code27 的源码已直接放在本仓库主分支，可在网页查看、克隆和修改。
+仓库可直接查看和修改 Android 客户端与配套源码。code27 的历史版本可从对应 Release 标签下载。
 
 - [Android 相机、图库和三模式界面](app/src/com/prismraw/camera/)
 - [M9 RAW 前后处理](m9/) · [原生移动适配](native/) · [JTL Python 实现](mobile-jtl/jtl/)

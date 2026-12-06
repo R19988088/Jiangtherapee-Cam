@@ -86,6 +86,11 @@ final class GalleryThumbnails {
         }
         try(ParcelFileDescriptor fd=context.getContentResolver().openFileDescriptor(uri,"r",signal)){
             if(fd==null)throw new IOException("无法读取原片");
+            try(ParcelFileDescriptor.AutoCloseInputStream input =
+                    new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(fd.getFileDescriptor()))){
+                Bitmap embedded=N7DngPreview.read(input.getChannel(),edge,signal);
+                if(embedded!=null)return embedded;
+            }catch(IOException ignored){/* Let the existing RAW decoder try other containers. */}
             long handle=NativeRaw.open(fd.getFd());
             try{
                 JSONObject meta=new JSONObject(NativeRaw.metadata(handle));

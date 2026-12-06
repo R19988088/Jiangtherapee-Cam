@@ -9,11 +9,24 @@ def build_prism_base(run, clang, source, deps, libraw, output):
     ncnn_source = next((work / "neural/ncnn-source").rglob("src/net.h")).parent
     jxl = work / "tone/jxlbuild"
     rt = deps / "third_party/librtprocess/src"
-    objects = [
-        work / "native" / (cpp.stem + ".o")
+    sources = [
+        cpp
         for cpp in sorted((libraw / "src").rglob("*.cpp"))
         if not cpp.name.endswith("_ph.cpp")
     ]
+    flags = [
+        "--target=aarch64-linux-android29", "-std=c++17", "-O3", "-fPIC",
+        "-DUSE_ZLIB", "-fvisibility=hidden",
+    ]
+    objects = []
+    for cpp in sources:
+        obj = work / "native" / (cpp.stem + ".o")
+        if "LIBRAW_NOTHREADS" in cpp.read_text(encoding="utf-8", errors="replace"):
+            # Prism's cached objects use shared decoder scratch state in these files.
+            obj = output.parent / "libraw-parallel" / (cpp.stem + ".o")
+            obj.parent.mkdir(parents=True, exist_ok=True)
+            run(clang, *flags, "-I" + str(libraw), "-c", cpp, "-o", obj)
+        objects.append(obj)
     objects = list(dict.fromkeys(objects))
     if not objects or not all(obj.is_file() for obj in objects):
         raise ValueError("The Prism dependency workspace must contain the compiled LibRaw Android objects")
@@ -27,11 +40,10 @@ def build_prism_base(run, clang, source, deps, libraw, output):
         if archive.name.startswith(("libjxl", "libbrotli", "libhwy", "libskcms"))
     ]
     run(
-        clang, "--target=aarch64-linux-android29", "-std=c++17", "-O3", "-fPIC",
-        "-fopenmp", "-static-openmp",
-        "-DLIBRAW_NOTHREADS", "-DUSE_ZLIB", "-fvisibility=hidden",
+        clang, *flags, "-fopenmp", "-static-openmp",
         *("-I" + str(path) for path in includes), "-shared", "-static-libstdc++",
-        source, rt / "demosaic/amaze.cc", rt / "demosaic/border.cc", *objects,
+        source, source.with_name("vivo_deraw.cpp"),
+        rt / "demosaic/amaze.cc", rt / "demosaic/border.cc", *objects,
         work / "spektra-native/libspektra.a", "-Wl,--start-group", *jxl_archives,
         *sorted(ncnn.rglob("*.a")), "-Wl,--end-group", "-Wl,--exclude-libs,ALL",
         work / "lucky-ort/jni/arm64-v8a/libonnxruntime.so",

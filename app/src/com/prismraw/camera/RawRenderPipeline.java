@@ -10,6 +10,7 @@ import org.json.*;
 /** One worker and one replaceable preview request per editor. DNG is opened read-only.
  * Both output sizes share NativeRaw's signed linear ProPhoto graph. */
 final class RawRenderPipeline implements RenderPipeline {
+ private static RawRenderPipeline capturePipeline;
  private final Context context;private final HandlerThread thread=new HandlerThread("Prism development",android.os.Process.THREAD_PRIORITY_DEFAULT);private final Handler worker,main=new Handler(Looper.getMainLooper());
  private final NativeRaw.Cancellation lifecycle=new NativeRaw.Cancellation();private volatile boolean closed;private volatile int generation;private NativeRaw.Cancellation previewCancellation;private long raw;private Uri loaded;private JSONObject metadata;private Runnable pending;private FilmEngine film;
  RawRenderPipeline(Context c){context=c.getApplicationContext();thread.start();worker=new Handler(thread.getLooper());}
@@ -53,14 +54,71 @@ final class RawRenderPipeline implements RenderPipeline {
   }catch(Exception|LinkageError e){main.post(()->{if(!closed&&token==generation)callback.unavailable("显影失败："+e.getMessage());});}};worker.postDelayed(pending,60);
  }
  public void renderPreview(Uri source,EditRecipe r,Callback callback){callback.unavailable("请使用内存预览接口");}
- public void exportJpeg(Uri source,EditRecipe recipe,Callback callback){lifecycle.percent=-1;if(closed)return;final EditRecipe r;try{r=snapshot(source,recipe);}catch(Exception e){callback.unavailable(e.getMessage());return;}
-  worker.post(()->{Uri uri=null;File temp=new File(context.getCacheDir(),"export-"+Thread.currentThread().getId()+".jpg");Bitmap bitmap=null;try{load(source);long start=SystemClock.elapsedRealtimeNanos();bitmap=render(r,true,lifecycle);try(OutputStream out=new FileOutputStream(temp)){if(!bitmap.compress(Bitmap.CompressFormat.JPEG,95,out))throw new IOException("JPEG 编码失败");}bitmap.recycle();bitmap=null;
-   String suffix=r.mode==3?"SPEKTRA":r.mode==2?"G_MONO":r.mode==1?"FILM01":"COLOR";String name="JCam_"+System.currentTimeMillis()+"_"+suffix+".jpg";ContentValues v=new ContentValues();v.put(MediaStore.Images.Media.DISPLAY_NAME,name);v.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");v.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/JCam");v.put(MediaStore.Images.Media.IS_PENDING,1);uri=context.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);if(uri==null)throw new IOException("无法建立 JPEG");
-   byte[]icc=FilmEngine.asset(context,"srgb.icc");if(icc.length>65000)throw new IOException("ICC 尺寸无效");try(InputStream in=new FileInputStream(temp);OutputStream out=context.getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("JPEG 输出不可用");JpegProfile.replace(in,out,icc);}
-
-   ContentValues done=new ContentValues();done.put(MediaStore.Images.Media.IS_PENDING,0);if(context.getContentResolver().update(uri,done,null,null)!=1)throw new IOException("JPEG 发布失败");
-   JSONObject audit=new JSONObject().put("source",source.toString()).put("output",uri.toString()).put("mode",r.mode).put("recipe",r.toJson(source.toString())).put("elapsedMs",(SystemClock.elapsedRealtimeNanos()-start)/1e6).put("embeddedIcc",true).put("sourceUnmodified",true);RawStore.audit(context,"last-render.json",audit);Uri finished=uri;main.post(()->{if(!closed)callback.complete(finished);});
-  }catch(Exception|LinkageError e){if(uri!=null)context.getContentResolver().delete(uri,null,null);main.post(()->{if(!closed)callback.unavailable("导出失败："+e.getMessage());});}finally{if(raw!=0)NativeRaw.dropFull(raw);if(bitmap!=null)bitmap.recycle();temp.delete();}});
+ static synchronized void exportCaptureJpeg(Context context,RawStore.Saved capture,EditRecipe recipe,Callback callback) {
+  if(capturePipeline==null) capturePipeline=new RawRenderPipeline(context);
+  String name=capture.name.substring(0,capture.name.lastIndexOf('.'))+".jpg";
+  capturePipeline.worker.post(()->capturePipeline.writeJpeg(capture.uri,recipe,name,callback));
+ }
+ public void exportJpeg(Uri source,EditRecipe recipe,Callback callback) {
+  lifecycle.percent=-1;
+  if(closed)return;
+  final EditRecipe r;
+  try {r=snapshot(source,recipe);}catch(Exception e){callback.unavailable(e.getMessage());return;}
+  worker.post(()->writeJpeg(source,r,null,callback));
+ }
+ private void writeJpeg(Uri source,EditRecipe r,String captureName,Callback callback) {
+  String suffix=r.mode==3?"SPEKTRA":r.mode==2?"G_MONO":r.mode==1?"FILM01":"COLOR";
+  String name=captureName!=null?captureName:"JCam_"+System.currentTimeMillis()+"_"+suffix+".jpg";
+  Uri output=null;
+  File temp=null;
+  Bitmap bitmap=null;
+  try {
+   load(source);
+   long start=SystemClock.elapsedRealtimeNanos();
+   bitmap=render(r,true,lifecycle);
+   temp=File.createTempFile("jcam-export-",".jpg",context.getCacheDir());
+   try(OutputStream out=new BufferedOutputStream(new FileOutputStream(temp))) {
+    if(!bitmap.compress(Bitmap.CompressFormat.JPEG,95,out))throw new IOException("JPEG 编码失败");
+   }
+   bitmap.recycle();
+   bitmap=null;
+   ContentValues values=new ContentValues();
+   values.put(MediaStore.Images.Media.DISPLAY_NAME,name);
+   values.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");
+   values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/JCam");
+   values.put(MediaStore.Images.Media.IS_PENDING,1);
+   ContentResolver resolver=context.getContentResolver();
+   output=resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+   if(output==null)throw new IOException("无法建立 JPEG");
+   byte[] icc=FilmEngine.asset(context,"srgb.icc");
+   if(icc.length>65000)throw new IOException("ICC 尺寸无效");
+   try(InputStream in=new BufferedInputStream(new FileInputStream(temp));
+       OutputStream out=resolver.openOutputStream(output,"w")) {
+    if(out==null)throw new IOException("JPEG 输出不可用");
+    JpegProfile.replace(in,out,icc);
+   }
+   ContentValues done=new ContentValues();
+   done.put(MediaStore.Images.Media.IS_PENDING,0);
+   if(resolver.update(output,done,null,null)!=1)throw new IOException("JPEG 发布失败");
+   JSONObject audit=new JSONObject().put("source",source.toString()).put("output",output.toString()).put("mode",r.mode)
+       .put("recipe",r.toJson(source.toString())).put("elapsedMs",(SystemClock.elapsedRealtimeNanos()-start)/1e6)
+       .put("embeddedIcc",true).put("sourceUnmodified",true);
+   RawStore.audit(context,"last-render.json",audit);
+   if(captureName!=null)android.util.Log.i("JCamCapture","JPEG_SAVED "+name+" source="+source+" output="+output);
+   Uri finished=output;
+   main.post(()->{if(!closed)callback.complete(finished);});
+  } catch(Exception|LinkageError e) {
+   if(output!=null)context.getContentResolver().delete(output,null,null);
+   if(captureName!=null)android.util.Log.w("JCamCapture","JPEG_FAILED "+name,e);
+   main.post(()->{if(!closed)callback.unavailable("导出失败："+e.getMessage());});
+  } finally {
+   if(raw!=0){
+    if(captureName!=null){NativeRaw.close(raw);raw=0;loaded=null;}
+    else NativeRaw.dropFull(raw);
+   }
+   if(bitmap!=null)bitmap.recycle();
+   if(temp!=null)temp.delete();
+  }
  }
  public void close(){closed=true;lifecycle.cancelled=true;cancelPreview();worker.post(()->{if(raw!=0){NativeRaw.close(raw);raw=0;}thread.quitSafely();});}
 }

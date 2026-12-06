@@ -1,6 +1,7 @@
 package com.prismraw.camera;
 
 import android.content.*;
+import android.graphics.ImageFormat;
 import android.hardware.camera2.*;
 import android.media.Image;
 import android.net.Uri;
@@ -20,20 +21,28 @@ final class RawStore {
     }
     // Android RAW10 stores four high bytes followed by the four two-bit tails.
     static ByteBuffer unpackRaw10(ByteBuffer source,int width,int height,int rowStride) throws IOException {
-        if(width<4||height<2||width%4!=0||height%2!=0||(long)width*height>32000000L)
-            throw new IOException("RAW10 画幅无效");
-        int packed=width/4*5;
+        return unpackPacked(source,width,height,rowStride,10);
+    }
+
+    static ByteBuffer unpackPacked(ByteBuffer source,int width,int height,int rowStride,int bits) throws IOException {
+        long pixels=(long)width*height;
+        if(width<4||height<2||width%4!=0||height%2!=0||pixels>Integer.MAX_VALUE/2
+                || (bits!=10 && bits!=12))
+            throw new IOException("打包 RAW 画幅或位深无效");
+        int tailBits=bits-8, groupSize=8/tailBits, groupBytes=groupSize+1;
+        int packed=width/groupSize*groupBytes;
         if(rowStride<packed||(long)(height-1)*rowStride+packed>source.remaining())
-            throw new IOException("RAW10 行长度不完整");
+            throw new IOException("打包 RAW 行长度不完整");
         ByteBuffer input=source.slice();
-        ByteBuffer output=ByteBuffer.allocateDirect(width*height*2);
+        ByteBuffer output=ByteBuffer.allocateDirect((int)pixels*2);
         byte[] row=new byte[packed], plain=new byte[width*2];
+        int mask=(1<<tailBits)-1;
         for(int y=0;y<height;y++){
             input.position(y*rowStride);input.get(row);
-            for(int i=0,j=0;i<packed;i+=5){
-                int tails=row[i+4]&255;
-                for(int k=0;k<4;k++){
-                    int value=((row[i+k]&255)<<2)|((tails>>(2*k))&3);
+            for(int i=0,j=0;i<packed;i+=groupBytes){
+                int tails=row[i+groupSize]&255;
+                for(int k=0;k<groupSize;k++){
+                    int value=((row[i+k]&255)<<tailBits)|((tails>>(tailBits*k))&mask);
                     plain[j++]=(byte)value;plain[j++]=(byte)(value>>8);
                 }
             }
@@ -45,20 +54,37 @@ final class RawStore {
         return write(context,image,chars,result,orientation,true);
     }
     static Saved write(Context context,Image image,CameraCharacteristics chars,CaptureResult result,int orientation,boolean compact) throws Exception {
+        return write(context,image,chars,result,orientation,compact,false);
+    }
+    static Saved write(Context context,Image image,CameraCharacteristics chars,CaptureResult result,int orientation,
+                       boolean compact,boolean highResolution) throws Exception {
         Long timestamp=result.get(CaptureResult.SENSOR_TIMESTAMP);
         if(timestamp==null||timestamp.longValue()!=image.getTimestamp())throw new IOException("RAW 与元数据时间戳不一致");
+        if(android.os.Build.VERSION.SDK_INT>=31
+                && (highResolution || Integer.valueOf(CaptureRequest.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
+                    .equals(result.get(CaptureResult.SENSOR_PIXEL_MODE)))
+                && Boolean.TRUE.equals(result.get(CaptureResult.SENSOR_RAW_BINNING_FACTOR_USED)))
+            throw new IOException("该传感器返回非标准 Bayer 排列，当前 DNG 写入器无法标记其 CFA");
         Image.Plane plane=image.getPlanes()[0];
-        boolean packed=image.getFormat()==android.graphics.ImageFormat.RAW10;
+        int format=image.getFormat();
+        int bits=format==ImageFormat.RAW10?10:format==ImageFormat.RAW12?12:0;
+        boolean packed=bits!=0;
         int rowBytes=image.getWidth()*2;
         ByteBuffer sensor;int stride;
         if(packed){
             Integer white=result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL);
-            if(white!=null&&(white<=0||white>1023))throw new IOException("RAW10 白电平与传感器数据不一致");
-            sensor=unpackRaw10(plane.getBuffer(),image.getWidth(),image.getHeight(),plane.getRowStride());stride=rowBytes;
+            if(white==null)white=chars.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL);
+            if(white==null||white<=0||white>=(1<<bits))throw new IOException("打包 RAW 白电平与传感器数据不一致");
+            sensor=unpackPacked(plane.getBuffer(),image.getWidth(),image.getHeight(),plane.getRowStride(),bits);stride=rowBytes;
         }else{
-            if(image.getFormat()!=android.graphics.ImageFormat.RAW_SENSOR||plane.getPixelStride()!=2)
+            if(format!=ImageFormat.RAW_SENSOR||plane.getPixelStride()!=2)
                 throw new IOException("不支持的 RAW 像素格式");
             sensor=plane.getBuffer().slice();stride=plane.getRowStride();
+        }
+        if (stride<rowBytes||(long)(image.getHeight()-1)*stride+rowBytes>sensor.remaining())
+            throw new IOException("RAW 行长度不完整");
+        if (highResolution && emptyRawTail(sensor, rowBytes, stride, image.getHeight())) {
+            throw new IOException("高像素 RAW 末尾至少四分之一为空，未保存不完整读出");
         }
         ByteBuffer pixels=sensor.asReadOnlyBuffer();
         byte[] row=new byte[rowBytes];CRC32 checksum=new CRC32();java.security.MessageDigest sha=java.security.MessageDigest.getInstance("SHA-256");
@@ -106,6 +132,10 @@ final class RawStore {
             meta.put("whiteLevelStatic",chars.get(CameraCharacteristics.SENSOR_INFO_WHITE_LEVEL));
             meta.put("whiteLevelDynamic",result.get(CaptureResult.SENSOR_DYNAMIC_WHITE_LEVEL));
             meta.put("cfa",chars.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT));
+            if(android.os.Build.VERSION.SDK_INT>=31){
+                meta.put("rawBinningFactorUsed",result.get(CaptureResult.SENSOR_RAW_BINNING_FACTOR_USED));
+                meta.put("sensorBinningFactor",String.valueOf(chars.get(CameraCharacteristics.SENSOR_INFO_BINNING_FACTOR)));
+            }
             meta.put("blackDynamic",String.valueOf(Arrays.toString(result.get(CaptureResult.SENSOR_DYNAMIC_BLACK_LEVEL))));
             meta.put("blackStatic",String.valueOf(chars.get(CameraCharacteristics.SENSOR_BLACK_LEVEL_PATTERN)));
             meta.put("neutral",String.valueOf(Arrays.toString(result.get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT))));
@@ -123,11 +153,30 @@ final class RawStore {
             return new Saved(uri,name,meta);
         } finally { if(!published)resolver.delete(uri,null,null); }
     }
+    static boolean emptyRawTail(ByteBuffer data, int rowBytes, int stride, int height) {
+        int tailRows = (height + 3) / 4;
+        for (int y = height - 1; y >= height - tailRows; y--) {
+            int start = y * stride;
+            int x = 0;
+            for (; x <= rowBytes - Long.BYTES; x += Long.BYTES) {
+                if (data.getLong(start + x) != 0) return false;
+            }
+            for (; x < rowBytes; x++) {
+                if (data.get(start + x) != 0) return false;
+            }
+        }
+        return true;
+    }
     static Saved writeBurstFrame(Context context, JsrSfBurst batch, int index) throws Exception {
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
+        String name = String.format(Locale.US, "JCam_JSR_SF_%s_%02d.dng", stamp, index + 1);
+        return writeBurstFrame(context, batch, index, name, Environment.DIRECTORY_DCIM + "/JCam");
+    }
+
+    static Saved writeBurstFrame(Context context, JsrSfBurst batch, int index, String name, String path)
+            throws Exception {
         JsrSfBurst.Frame frame = batch.frames[index];
         CaptureResult result = batch.results[index];
-        String name = String.format(Locale.US, "JCam_JSR_SF_%s_%02d.dng",
-            new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date()), index + 1);
         JSONObject metadata = new JSONObject()
             .put("name", name).put("timestampNs", batch.timestamps[index])
             .put("width", frame.width).put("height", frame.height)
@@ -137,7 +186,7 @@ final class RawStore {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng");
-        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/JCam");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, path);
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
         ContentResolver resolver = context.getContentResolver();
         Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
@@ -167,28 +216,77 @@ final class RawStore {
         }
         try (DngCreator dng = new DngCreator(batch.characteristics, result)) {
             dng.setOrientation(batch.orientation);
-            dng.setDescription("JCam: original Camera2 sensor capture for JSR-SF");
+            dng.setDescription("JCam: original Camera2 sensor capture for " + (batch.n7 ? "N7" : "JSR-SF"));
             dng.writeByteBuffer(stream, new android.util.Size(frame.width, frame.height), frame.unpacked(), 0);
         }
     }
 
+    static Saved writeDualGain(Context context, Image high, Image low, CameraCharacteristics chars,
+                               CaptureResult result, int orientation, DualGainProfile profile) throws Exception {
+        Long timestamp=result.get(CaptureResult.SENSOR_TIMESTAMP);
+        if(timestamp==null||timestamp!=high.getTimestamp()||timestamp!=low.getTimestamp())
+            throw new IOException("双增益 RAW 与拍摄元数据不同步");
+        if(high.getFormat()!=ImageFormat.RAW_SENSOR||low.getFormat()!=profile.secondFormat||
+                high.getWidth()!=low.getWidth()||high.getHeight()!=low.getHeight())
+            throw new IOException("双增益 RAW 几何或格式不匹配");
+        if(android.os.Build.VERSION.SDK_INT>=31
+                && Integer.valueOf(CaptureRequest.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION).equals(result.get(CaptureResult.SENSOR_PIXEL_MODE))
+                && Boolean.TRUE.equals(result.get(CaptureResult.SENSOR_RAW_BINNING_FACTOR_USED)))
+            throw new IOException("双增益融合需要标准 Bayer 排列");
+        profile.validate(result,chars);
+        int width=high.getWidth(),height=high.getHeight();
+        Image.Plane highPlane=high.getPlanes()[0],lowPlane=low.getPlanes()[0];
+        if(highPlane.getPixelStride()!=2)throw new IOException("高增益 RAW 像素步长无效");
+        ByteBuffer highData=highPlane.getBuffer().slice();
+        int highStride=highPlane.getRowStride(), lowBits=profile.secondFormat==ImageFormat.RAW10?10:12;
+        ByteBuffer lowData=unpackPacked(lowPlane.getBuffer(),width,height,lowPlane.getRowStride(),lowBits);
+        if(highStride<width*2||(long)(height-1)*highStride+width*2>highData.remaining())
+            throw new IOException("高增益 RAW 行不完整");
+        if(emptyRawTail(highData,width*2,highStride,height)||emptyRawTail(lowData,width*2,width*2,height))
+            throw new IOException("双增益 RAW 读出不完整");
+        ByteBuffer merged=DualGainFusion.fuse(highData,highStride,lowData,width*2,width,height,profile.calibration);
+        File template=File.createTempFile("dual-gain-", ".dng",context.getCacheDir());
+        try{
+            try(OutputStream stream=new FileOutputStream(template);DngCreator dng=new DngCreator(chars,result)){
+                dng.setOrientation(orientation);
+                dng.setDescription("JCam calibrated dual conversion gain linear Bayer RAW");
+                dng.writeByteBuffer(stream,new android.util.Size(width,height),merged,0);
+            }
+            LinearBayerDng.normalize(template,DualGainFusion.BLACK,DualGainFusion.WHITE);
+            String name="JCam_DualGain_"+new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.US).format(new Date())+".dng";
+            JSONObject metadata=new JSONObject().put("capture","Calibrated dual-gain RAW")
+                    .put("width",width).put("height",height).put("timestampNs",timestamp)
+                    .put("rawUnmodified",false).put("whiteLevel",DualGainFusion.WHITE).put("blackLevel",DualGainFusion.BLACK)
+                    .put("radiancePerCode",profile.calibration.radiancePerCode).put("calibrationSource",profile.evidence)
+                    .put("highFormat",high.getFormat()).put("lowFormat",low.getFormat())
+                    .put("rawCompression","Camera2 uncompressed linear DNG");
+            return publishFiles(context,new File[]{template},new String[]{name},metadata);
+        }finally{template.delete();}
+    }
+
     static Saved publishJsrSf(Context context, File[] sources, String[] names) throws Exception {
+        return publishFiles(context,sources,names,new JSONObject().put("capture", "JSR-SF v19.2.1"));
+    }
+
+    static Saved publishFiles(Context context, File[] sources, String[] names, JSONObject metadata) throws Exception {
         ContentResolver resolver = context.getContentResolver();
         ArrayList<Uri> rows = new ArrayList<>();
         ArrayList<ContentProviderOperation> commit = new ArrayList<>();
         boolean published = false;
         try {
             for (int i = 0; i < sources.length; i++) {
+                boolean jpeg = names[i].endsWith(".jpg");
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Images.Media.DISPLAY_NAME, names[i]);
-                values.put(MediaStore.Images.Media.MIME_TYPE, "image/x-adobe-dng");
-                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/JCam");
+                values.put(MediaStore.Images.Media.MIME_TYPE, jpeg ? "image/jpeg" : "image/x-adobe-dng");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                        (jpeg ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DCIM) + "/JCam");
                 values.put(MediaStore.Images.Media.IS_PENDING, 1);
                 Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-                if (uri == null) throw new IOException("无法创建融合 DNG");
+                if (uri == null) throw new IOException("无法创建 " + names[i]);
                 rows.add(uri);
                 try (OutputStream stream = resolver.openOutputStream(uri)) {
-                    if (stream == null) throw new IOException("无法写入融合 DNG");
+                    if (stream == null) throw new IOException("无法写入 " + names[i]);
                     java.nio.file.Files.copy(sources[i].toPath(), stream);
                 }
                 commit.add(ContentProviderOperation.newUpdate(uri)
@@ -196,7 +294,7 @@ final class RawStore {
             }
             resolver.applyBatch(MediaStore.AUTHORITY, commit);
             published = true;
-            return new Saved(rows.get(0), names[0], new JSONObject().put("capture", "JSR-SF v19.2.1"));
+            return new Saved(rows.get(0), names[0], metadata.put("uri",rows.get(0).toString()));
         } finally {
             if (!published) for (Uri uri : rows) resolver.delete(uri, null, null);
         }
