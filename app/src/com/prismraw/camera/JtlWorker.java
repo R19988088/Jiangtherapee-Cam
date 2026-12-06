@@ -87,7 +87,7 @@ final class JtlWorker implements AutoCloseable {
             job=Files.createTempDirectory(base.toPath(),"frame-").toFile();
             File runtime=install(app);if(closed)return;
             try(Cursor c=app.getContentResolver().query(source,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                if(c!=null&&c.moveToFirst()&&!c.isNull(0))stem=c.getString(0).replaceFirst("(?i)\\.dng$","").replaceAll("[^\\p{L}\\p{N}._-]","_"); }
+                if(c!=null&&c.moveToFirst()&&!c.isNull(0))stem=c.getString(0).replaceFirst("(?<=.)\\.[^.]+$","").replaceAll("[^\\p{L}\\p{N}._-]","_"); }
             stem=stem.substring(0,Math.min(70,stem.length()));File input=new File(job,"input.dng");
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
             try(InputStream in=app.getContentResolver().openInputStream(source);OutputStream out=new FileOutputStream(input)){

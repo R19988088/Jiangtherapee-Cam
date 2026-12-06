@@ -1,5 +1,14 @@
 # Jiangtherapee Cam · JCam
 
+## JCam V7
+
+[下载 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/v7.0.0/JCam-V7.apk) · [发布说明与 SHA-256](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/v7.0.0)
+
+- 在相册点「开始 JTL 显影」，从系统文件选择器导入一张 RAW。小米 14 已验证松下 RW2 和尼康 NEF。
+- 一瞬加快 RAW 色彩转换，并修复部分 Android 系统上的权限误报。
+
+适用于 Android 10+ ARM64。内部版本为 7.0.0，版本码为 35。[构建说明](BUILD.md#jcam-v7)
+
 ## JCAMR6.4.3 · JTL 提速与一瞬兼容性更新
 
 [下载 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/JCAMR6.4.3/JCAMR6.4.3.apk) · [发布说明与 SHA-256](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/JCAMR6.4.3)

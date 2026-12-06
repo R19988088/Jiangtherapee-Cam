@@ -1,5 +1,9 @@
 # 构建 Jiangtherapee Cam
 
+## JCam V7
+
+标签 `v7.0.0` 对应 JCam V7 源码。发行 APK 复用经验证的 R6.4.3 运行时，包含本标签的 Java、资源、M9 Python 和原生色彩插值实现。`tools/build_r62.py` 可用 R6.4.3 APK 作基础，重新构建时会编译 `native/m9_lut.cpp` 并打包对应的 M9 Python 源码。沿用下节的工具链和依赖。
+
 ## JCAMR6.4.3
 
 发布标签 `JCAMR6.4.3` 包含 JTL 导出提速和一瞬多芯片兼容。Android 源码在 `app/src/`，LiteRT 桥接在 `native/n7_litert.cpp`，JTL Python 在 `mobile-jtl/`，N7 Python 在 `mobile-jsr-sf/`。打包入口为 `python -B tools/build_r62.py --help`。

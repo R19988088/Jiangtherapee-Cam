@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.concurrent.*;
+import java.util.regex.Pattern;
 
 /** One bounded phone job. No camera processing or disk I/O on the UI thread. */
 public final class InstantService extends JobService {
@@ -69,6 +70,16 @@ public final class InstantService extends JobService {
         try(InputStream in=new FileInputStream(p)){while((n=in.read(b))!=-1)d.update(b,0,n);}
         StringBuilder s=new StringBuilder();for(byte v:d.digest())s.append(String.format(java.util.Locale.US,"%02x",v&255));return s.toString();}
     private static void copy(InputStream in,OutputStream out)throws IOException{byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}
+    static void verifyNativeIdentity(String log,int appUid)throws IOException{
+        // SELinux domain names vary by Android release. Keep the label in native.log for diagnosis.
+        String uidLine="(?m)^JCAM_NATIVE_ID uid="+appUid+" euid="+appUid+"(?:[ \\t]+[^\\r\\n]*)?$";
+        if(appUid<=0||!Pattern.compile(uidLine).matcher(log).find())
+            throw new IOException("一瞬运行身份校验失败（UID）");
+        if(!Pattern.compile("(?m)^JCAM_NO_NEW_PRIVS[ \\t]+1[ \\t]*$").matcher(log).find())
+            throw new IOException("一瞬运行身份校验失败（提权限制）");
+        if(!Pattern.compile("(?m)^JCAM_CapEff:[ \\t]*0+[ \\t]*$").matcher(log).find())
+            throw new IOException("一瞬运行身份校验失败（系统能力）");
+    }
     private static void clearInterruptedScratch(File output)throws IOException{
         File[] children=output.listFiles();if(children==null)return;
         for(File scratch:children){
@@ -92,6 +103,7 @@ public final class InstantService extends JobService {
         try(InputStream in=getContentResolver().openInputStream(source);OutputStream dest=new FileOutputStream(input)){
             if(in==null)throw new IOException("无法打开原图");copy(in,dest);
         }
+        double inputSeconds=(SystemClock.elapsedRealtime()-start)/1000.0;
         final InstantM9.Prepared m9;
         if(InstantM9.raw(input)){
             prefs(this).edit().putString("message","正在显影 RAW · 原片已保留").apply();
@@ -119,8 +131,7 @@ public final class InstantService extends JobService {
             org.local.leicainstant.PortableInstant.processWithExecutor(runtime,identity,input,out,preset,(nativeLog,argv)->nativeProcess(identity,nativeLog,argv));
         }
         String log=new String(Files.readAllBytes(new File(out,"native.log").toPath()),StandardCharsets.UTF_8);
-        String expected="JCAM_NATIVE_ID uid="+android.os.Process.myUid()+" euid="+android.os.Process.myUid();
-        if(!log.contains(expected)||!log.contains("JCAM_NO_NEW_PRIVS 1")||!log.contains("JCAM_CapEff:\t0000000000000000")||!log.contains("JCAM_SELINUX u:r:untrusted_app:"))throw new IOException("一瞬普通权限验证失败");
+        verifyNativeIdentity(log,android.os.Process.myUid());
         boolean jpeg=backend.equals("tflite");
         File image=new File(out,jpeg?"result.jpg":"result.png"),report=new File(out,"report.json");
         JSONObject receipt=new JSONObject(new String(Files.readAllBytes(report.toPath()),StandardCharsets.UTF_8));
@@ -130,6 +141,7 @@ public final class InstantService extends JobService {
         receipt.put("engine",backend).put("requestedBackend",choice);if(!fallback.isEmpty())receipt.put("automaticFallback",fallback);
         if(!receipt.optString("status").equals("passed")||!receipt.getJSONObject("stages").getBoolean("colorfix")||!image.isFile())
             throw new IOException("三阶段处理不完整");
+        long saveStart=SystemClock.elapsedRealtime();
         ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,"JCam_Instant_"+System.currentTimeMillis()+(jpeg?".jpg":".png"));
         values.put(MediaStore.Images.Media.MIME_TYPE,jpeg?"image/jpeg":"image/png");values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/JCam/");
         values.put(MediaStore.Images.Media.IS_PENDING,1);Uri result=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
@@ -138,6 +150,8 @@ public final class InstantService extends JobService {
             values.clear();values.put(MediaStore.Images.Media.IS_PENDING,0);if(getContentResolver().update(result,values,null,null)!=1)throw new IOException("无法发布结果");published=true;
         }finally{if(!published)getContentResolver().delete(result,null,null);}
         double seconds=(SystemClock.elapsedRealtime()-start)/1000.0;
+        receipt.put("inputCopySeconds",inputSeconds).put("mediaSaveSeconds",(SystemClock.elapsedRealtime()-saveStart)/1000.0);
+        android.util.Log.i("JCamInstant","Saved image: wall="+seconds+"s, input="+inputSeconds+"s, raw="+(m9==null?0:m9.receipt.optDouble("prepareWallSeconds"))+"s, render="+receipt.optDouble("render_seconds")+"s, finish="+receipt.optDouble("finish_seconds")+"s, save="+receipt.getDouble("mediaSaveSeconds")+"s");
         receipt.put("backend","app-uid-no-su").put("appUid",android.os.Process.myUid()).put("appWallSeconds",seconds).put("source",source.toString()).put("result",result.toString()).put("runtimeSha256",jpeg?InstantNpuRuntime.identity(this):InstantCpuRuntime.digest(this));
         RawStore.audit(this,"instant-last.json",receipt);
         prefs(this).edit().putString("state","passed").putString("result",result.toString()).putString("message",String.format(java.util.Locale.CHINA,"一瞬已保存 · %.1f 秒",seconds)).apply();

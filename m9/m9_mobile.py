@@ -70,6 +70,19 @@ def camera_rgb(path,tags):
  rgb=cv2.cvtColor(integer,codes[name]).astype('f4')*(scale/65535);del integer
  return rgb,dict(white=white,black=actual_black,cfa=name,gainMaps=len(maps),flip=flip)
 
+def _apply_chrom_native(rgb, lut, library):
+    rgb = np.ascontiguousarray(rgb, dtype='f4')
+    ptr = ct.POINTER(ct.c_float)
+    fn = library.jcam_m9_chrom
+    fn.argtypes = [ptr, ptr, ct.c_int, ct.c_int, ptr, ct.c_int]
+    fn.restype = ct.c_int
+    # Each pixel is fully read before any of its channels is overwritten.
+    data = rgb.ctypes.data_as(ptr)
+    if fn(data, data, rgb.shape[0], rgb.shape[1], lut.ctypes.data_as(ptr), lut.shape[0]):
+        raise ValueError('DCP chromaticity conversion failed')
+    return rgb
+
+
 def prepare(path,outdir,assetdir,settings):
  started=time.monotonic();outdir=Path(outdir);assets=Path(assetdir);tags,code=dcp.read_dng_tags(path);source=source_profile(tags,assets,settings);target=str(assets/'profiles/Xiaomi 17 Ultra Rear Wide Camera Adobe Standard.dcp')
  src=dcp.load_dcp(source)if source else dcp.DCPProfile.from_tags(code,name=str(tags.get('Model','DNG')))
@@ -80,7 +93,11 @@ def prepare(path,outdir,assetdir,settings):
  finally:
   expanded.unlink(missing_ok=True)
  rgb*=np.array(1/src.n50(),'f4')
- if source!=target:rgb=dcp.convert_camera(rgb,src,dst,cct,src_path=source,dst_path=target)
+ lib=ct.CDLL(os.path.join(os.environ['JTL_LIB'],'libJCamM9.so'))
+ if source!=target:
+  rgb=dcp.convert_camera(rgb,src,dst,cct,src_path=source,dst_path=target,
+                         apply_chrom=lambda pixels,lut:_apply_chrom_native(pixels,lut,lib),
+                         chrom_cache=assets/'chrom-lut.bin')
  if not settings.get('lock5000K',True):rgb*=np.array(dst.n50()/dst.n_at(cct),'f4')
  exposure=fe._num(tags.get('ExposureTime'));iso=fe._num(tags.get('ISOSpeedRatings'));fnumber=fe._num(tags.get('FNumber'))
  ev100=float(np.log2(fnumber*fnumber/exposure)-np.log2(iso/100))if exposure>0 and iso>0 and fnumber>0 else 0
@@ -92,7 +109,7 @@ def prepare(path,outdir,assetdir,settings):
  # No fitted matrix. The cube samples the upstream pointwise equations.
  n=49;domain=max(1.,float(np.percentile(rgb[::8,::8],99.99)));axis=np.linspace(0,1,n,dtype='f4')**2*domain;grid=np.stack(np.meshgrid(axis,axis,axis,indexing='ij'),-1).reshape(n,n*n,3)
  lut=np.ascontiguousarray(fe.ipe_run(grid,np.float32(ae.exp_short),ae.adrc_gain,gtm,cc,hue,sat,gamma,cv),'f4')
- lib=ct.CDLL(os.path.join(os.environ['JTL_LIB'],'libJCamM9.so'));fn=lib.jcam_m9_lut;ptr=ct.POINTER(ct.c_float);u8ptr=ct.POINTER(ct.c_ubyte);fn.argtypes=[ptr,u8ptr,ct.c_int,ct.c_int,ptr,ct.c_int,ct.c_float,ct.c_int];fn.restype=ct.c_int
+ fn=lib.jcam_m9_lut;ptr=ct.POINTER(ct.c_float);u8ptr=ct.POINTER(ct.c_ubyte);fn.argtypes=[ptr,u8ptr,ct.c_int,ct.c_int,ptr,ct.c_int,ct.c_float,ct.c_int];fn.restype=ct.c_int
  rgb=np.ascontiguousarray(rgb,'f4');sample=np.ascontiguousarray(rgb[::max(1,rgb.shape[0]//64),::max(1,rgb.shape[1]//64)]);reference=fe.ipe_run(sample,np.float32(ae.exp_short),ae.adrc_gain,gtm,cc,hue,sat,gamma,cv);approx=np.empty(sample.shape,'u1');assert fn(sample.ctypes.data_as(ptr),approx.ctypes.data_as(u8ptr),sample.shape[0],sample.shape[1],lut.ctypes.data_as(ptr),n,domain,1)==0
  diff=np.abs(approx.astype('f4')-np.clip(reference*255+.5,0,255).astype('u1'));parity=dict(mean=float(diff.mean()),p99=float(np.percentile(diff,99)),maximum=float(diff.max()),samples=sample.shape[0]*sample.shape[1]);
  if parity['mean']>3:raise ValueError('IPE cube parity failed')

@@ -23,6 +23,28 @@ extern "C" int jcam_m9_lut(const float* rgb,unsigned char* out,int h,int w,const
  if(!rgb||!out||!lut||h<1||w<1||n<2||!(domain>0))return -1;
  rows(h,[&](int first,int last){for(int y=first;y<last;y++)for(int x=0;x<w;x++){size_t at=(size_t(y)*w+x)*3;float v[3];lookup(lut,n,rgb+at,v,square!=0,domain);for(int c=0;c<3;c++)out[at+c]=(unsigned char)clamp(v[c]*255.f+.5f,255);}});return 0;
 }
+// Match the reference float32 coordinate math and float64 bilinear weights.
+extern "C" int jcam_m9_chrom(const float* rgb,float* out,int h,int w,const float* lut,int n){
+ #pragma clang fp contract(off) reassociate(off)
+ if(!rgb||!out||!lut||h<1||w<1||n<2)return -1;
+ rows(h,[&](int first,int last){
+  #pragma clang fp contract(off) reassociate(off)
+  for(int y=first;y<last;y++)for(int x=0;x<w;x++){
+   size_t at=(size_t(y)*w+x)*3;
+   float r=std::max(rgb[at],0.f),g=std::max(rgb[at+1],0.f),b=std::max(rgb[at+2],0.f);
+   float s=std::max((r+g)+b,1.e-7f);
+   float ur=std::min(r/s,1.f)*float(n-1),ug=std::min(g/s,1.f)*float(n-1);
+   int y0=std::min(int(ur),n-2),x0=std::min(int(ug),n-2);
+   double fr=double(ur)-y0,fg=double(ug)-x0;
+   double w00=(1-fr)*(1-fg),w01=(1-fr)*fg,w10=fr*(1-fg),w11=fr*fg;
+   const float* corner=lut+(size_t(y0)*n+x0)*3;
+   for(int c=0;c<3;c++)
+    out[at+c]=float(std::max((w00*corner[c]+w01*corner[3+c]+w10*corner[3*n+c]+w11*corner[3*n+3+c])*s,0.0));
+  }
+ });
+ return 0;
+}
+
 static void error(JNIEnv*e,const char*s){e->ThrowNew(e->FindClass("java/io/IOException"),s);}
 extern "C" JNIEXPORT void JNICALL Java_com_prismraw_camera_InstantM9_loadRgb(JNIEnv* e,jclass,jstring path,jobject bitmap){
  AndroidBitmapInfo info{};void*data=nullptr;if(AndroidBitmap_getInfo(e,bitmap,&info)||info.format!=ANDROID_BITMAP_FORMAT_RGBA_8888||AndroidBitmap_lockPixels(e,bitmap,&data)){error(e,"RAW front bitmap unavailable");return;}

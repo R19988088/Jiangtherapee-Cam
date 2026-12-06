@@ -50,6 +50,7 @@ def main():
         "f48eeeee774dcb7eade744fa167624ecffbdcc2d9b8a1003d28fdb12476a3de5",
         "2f670a525bf64679b3e17b57b677fc9f5ae37f8d609e03f1fd4b19ab9b69ed3c",
         "9eca8c22aea7a384acca1b3caee97b1730d4a0c786dee76a2caba9d182bf9a9d",
+        "8997f37288a0cf499ba4cf53ca946d8cc8a6dcb2680076fe518cf45738dabdd8",
     }:
         raise ValueError(f"Unexpected R6 runtime {digest}")
 
@@ -65,6 +66,10 @@ def main():
     run(args.ndk_clang, "--target=aarch64-linux-android29", "-std=c++17", "-O2",
         "-shared", "-fPIC", "-Wl,-z,max-page-size=16384", root / "native/n7_diagnostics.cpp",
         "-o", diagnostics, "-lc++", "-ldl", "-lneuralnetworks")
+    m9_lut = output / "libJCamM9.so"
+    run(args.ndk_clang, "--driver-mode=g++", "--target=aarch64-linux-android29",
+        "-std=c++17", "-O3", "-shared", "-fPIC", "-static-libstdc++",
+        "-Wl,-z,max-page-size=16384", root / "native/m9_lut.cpp", "-o", m9_lut, "-ljnigraphics")
     litert = args.litert_sdk.resolve()
     litert_libraries = litert / "jni/arm64-v8a"
     litert_files = ("libLiteRt.so", "libLiteRtClGlAccelerator.so",
@@ -103,6 +108,7 @@ def main():
         **{"lib/arm64-v8a/" + name: output / name for name in ("libprism.so", "libJCamN7.so")},
         "lib/arm64-v8a/libJCamDarktableAE.so": darktable_meter,
         "lib/arm64-v8a/libJCamN7Diagnostics.so": diagnostics,
+        "lib/arm64-v8a/libJCamM9.so": m9_lut,
         "lib/arm64-v8a/libJCamN7LiteRt.so": accelerator,
         **{"lib/arm64-v8a/" + name: litert_libraries / name for name in litert_files},
         "assets/third-party/litert/LICENSE": litert / "LICENSE",
@@ -121,7 +127,7 @@ def main():
         runtime_sources = {
             "assets/jsr-sf-runtime.zip": ("mobile-jsr-sf", ("run.py", "dng.py", "n7_align.py", "n7_dng.py", "vivo_hdr_export.py")),
             "assets/jtl-runtime.zip": ("mobile-jtl", ("jtl/engine.py", "jtl/mobile.py", "jtl/raw_core.py")),
-            "assets/m9-runtime.zip": ("m9", ("m9_mobile.py",)),
+            "assets/m9-runtime.zip": ("m9", ("m9_mobile.py", "m9/dcp.py")),
         }
         for asset, (directory, sources) in runtime_sources.items():
             with zipfile.ZipFile(BytesIO(original.read(asset))) as previous, \

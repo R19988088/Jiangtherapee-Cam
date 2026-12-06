@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 import glob
+import hashlib
 import logging
 import os
 
@@ -387,6 +388,32 @@ def _build_chrom_lut(src_key: str, dst_key: str, cct_q: float, size: int = 256) 
     return _eval_chrom_lut(src, dst, cct_q, size)
 
 
+def _mobile_chrom_lut(src: DCPProfile, dst: DCPProfile, cct: float,
+                      src_path: str, dst_path: str, cache_path) -> np.ndarray:
+    # Cache one exact profile pair and CCT, with an atomic write.
+    from pathlib import Path
+    token = hashlib.sha256(float(cct).hex().encode('ascii'))
+    for path in (__file__, src_path, dst_path):
+        token.update(hashlib.sha256(Path(path).read_bytes()).digest())
+    key = token.digest()
+    try:
+        data = cache_path.read_bytes()
+        if data[:32] == key and len(data) == 32 + 256 * 256 * 3 * 4:
+            lut = np.frombuffer(data, dtype='<f4', offset=32).reshape(256, 256, 3)
+            if np.isfinite(lut).all():
+                return lut
+    except OSError:
+        pass
+    lut = _eval_chrom_lut(src, dst, cct)
+    temporary = cache_path.with_suffix('.partial')
+    try:
+        temporary.write_bytes(key + lut.astype('<f4', copy=False).tobytes())
+        temporary.replace(cache_path)
+    except OSError:
+        pass
+    return lut
+
+
 def _eval_chrom_lut(src: DCPProfile, dst: DCPProfile, cct: float, size: int = 256) -> np.ndarray:
     pre = (src.n50() / src.n_at(cct)).astype(np.float64)
     post = (dst.n_at(cct) / dst.n50()).astype(np.float64)
@@ -450,13 +477,21 @@ def _apply_chrom_lut_torch(rgb: np.ndarray, lut: np.ndarray) -> np.ndarray | Non
 
 
 def convert_camera(rgb_src_wb: np.ndarray, src: DCPProfile, dst: DCPProfile, cct: float,
-                   src_path: str | None = None, dst_path: str | None = None) -> np.ndarray:
+                   src_path: str | None = None, dst_path: str | None = None,
+                   *, apply_chrom=None, chrom_cache=None) -> np.ndarray:
     """Convert D50-WB'd source camera RGB -> D50-WB'd target camera RGB via ProPhoto D50 PCS."""
     from concurrent.futures import ThreadPoolExecutor
 
     cct_q = round(float(cct), 1)
     if src.is_scale_invariant and dst.is_scale_invariant:
-        lut = _build_chrom_lut(src_path, dst_path, cct_q) if (src_path and dst_path) else _eval_chrom_lut(src, dst, cct_q)
+        if chrom_cache is not None and src_path and dst_path:
+            lut = _mobile_chrom_lut(src, dst, cct_q, src_path, dst_path, chrom_cache)
+        elif src_path and dst_path:
+            lut = _build_chrom_lut(src_path, dst_path, cct_q)
+        else:
+            lut = _eval_chrom_lut(src, dst, cct_q)
+        if apply_chrom is not None:
+            return apply_chrom(rgb_src_wb, lut)
         gpu_out = _apply_chrom_lut_torch(rgb_src_wb, lut)
         if gpu_out is not None:
             return gpu_out
