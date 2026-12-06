@@ -156,7 +156,8 @@ public:
 
     void run(JNIEnv* env, jobject first, jobject second, jobject third) {
         const std::array<jobject, 3> args{first, second, third};
-        if (inputCount + outputCount != args.size()) throw std::runtime_error("Unexpected N7 tensor layout");
+        if (inputCount + outputCount != (third ? 3u : 2u))
+            throw std::runtime_error("Unexpected inference tensor layout");
         for (LiteRtParamIndex i = 0; i < inputCount; ++i) transfer(env, args[i], inputs[i], true);
         check(api.LiteRtRunCompiledModel(compiled, 0, inputCount, inputs.data(), outputCount, outputs.data()),
               "Run accelerator");

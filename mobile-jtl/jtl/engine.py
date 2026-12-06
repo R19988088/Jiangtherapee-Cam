@@ -250,7 +250,7 @@ def sample_map(field,px,py):
     rows=slab[:,base_x]*(1-dx)+slab[:,nx]*dx
     return rows[base_y-first]*(1-dy)+rows[ny-first]*dy
 
-def export(engine,photo,grade,controls,directory,progress,cancelled):
+def export(engine,photo,grade,controls,directory,progress,cancelled,consume=None):
     if signature(photo.path)!=photo.stamp:raise ValueError('原文件已改变，请重新打开后再导出。')
     if cancelled():raise InterruptedError('已取消')
     raw=photo.path.suffix.lower().lstrip('.') in RAW;front=45 if raw else 0;finish=92 if grade.grain else 95
@@ -270,6 +270,11 @@ def export(engine,photo,grade,controls,directory,progress,cancelled):
                 for strip in texture.grain_strips(dest,grade,photo.iso):
                     if cancelled():raise InterruptedError('已取消')
                     dest[top:top+len(strip)]=strip;top+=len(strip);progress(finish+round((95-finish)*top/height),100)
+            if consume is not None:
+                if signature(photo.path)!=photo.stamp:raise ValueError('原文件已改变，未保存成片。')
+                result = consume(dest,cancelled)
+                progress(100,100)
+                return result
             dest.flush()
             with Image.new('RGB',(width,height)) as companion:
                 for top in range(0,height,128):

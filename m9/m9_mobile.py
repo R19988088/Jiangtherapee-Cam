@@ -10,7 +10,7 @@ import numpy as np,cv2
 sys.modules.setdefault('rawpy',types.ModuleType('rawpy'))
 from m9 import dcp,frontend as fe,tuning
 from m9.leicafilter import LeicaFilter
-from raw_core import Reader
+from raw_core import Reader, expand_dng
 
 def load_profile(path):
  import io,tifffile
@@ -74,7 +74,12 @@ def prepare(path,outdir,assetdir,settings):
  started=time.monotonic();outdir=Path(outdir);assets=Path(assetdir);tags,code=dcp.read_dng_tags(path);source=source_profile(tags,assets,settings);target=str(assets/'profiles/Xiaomi 17 Ultra Rear Wide Camera Adobe Standard.dcp')
  src=dcp.load_dcp(source)if source else dcp.DCPProfile.from_tags(code,name=str(tags.get('Model','DNG')))
  dst=dcp.load_dcp(target);neutral=fe._rationals(tags['AsShotNeutral']);cct=float(settings.get('sceneCct')or src.cct_from_neutral(neutral));cct=float(np.clip(cct,1500,20000))
- rgb,rawmeta=camera_rgb(path,tags);rgb*=np.array(1/src.n50(),'f4')
+ expanded=outdir/'sensor.dng'
+ try:
+  rgb,rawmeta=camera_rgb(expand_dng(Path(path),expanded),tags)
+ finally:
+  expanded.unlink(missing_ok=True)
+ rgb*=np.array(1/src.n50(),'f4')
  if source!=target:rgb=dcp.convert_camera(rgb,src,dst,cct,src_path=source,dst_path=target)
  if not settings.get('lock5000K',True):rgb*=np.array(dst.n50()/dst.n_at(cct),'f4')
  exposure=fe._num(tags.get('ExposureTime'));iso=fe._num(tags.get('ISOSpeedRatings'));fnumber=fe._num(tags.get('FNumber'))

@@ -1,4 +1,4 @@
-"""Build the R6.2 Android integration over the verified R6 runtime APK."""
+"""Build JCam over a verified R6 Android runtime APK."""
 
 import argparse
 import hashlib
@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from xml.etree import ElementTree
 import zipfile
 
 from build_vivo_aihdr import build_vivo_aihdr
@@ -48,6 +49,7 @@ def main():
         "f6762be364e83a30cbc4a0d7c53ee2b3112c0301efac3ce40748578ae2b635df",
         "f48eeeee774dcb7eade744fa167624ecffbdcc2d9b8a1003d28fdb12476a3de5",
         "2f670a525bf64679b3e17b57b677fc9f5ae37f8d609e03f1fd4b19ab9b69ed3c",
+        "9eca8c22aea7a384acca1b3caee97b1730d4a0c786dee76a2caba9d182bf9a9d",
     }:
         raise ValueError(f"Unexpected R6 runtime {digest}")
 
@@ -110,18 +112,26 @@ def main():
            for name in ("kernels.cl", "prior.tflite", "frame.tflite")},
         "assets/n7v5/prior-compatible.tflite": prior,
         "assets/jsr-sf-runtime.zip": output / "jsr-sf-runtime.zip",
+        "assets/jtl-runtime.zip": output / "jtl-runtime.zip",
+        "assets/m9-runtime.zip": output / "m9-runtime.zip",
         **vivo_files,
     }
     qnn_device_libraries = ("libQnnHtpV73Stub.so", "libQnnHtpV73Skel.so")
     with zipfile.ZipFile(args.base) as original, zipfile.ZipFile(unaligned, "a", zipfile.ZIP_DEFLATED) as target:
-        with zipfile.ZipFile(BytesIO(original.read("assets/jsr-sf-runtime.zip"))) as previous, \
-                zipfile.ZipFile(entries["assets/jsr-sf-runtime.zip"], "w", zipfile.ZIP_DEFLATED) as runtime:
-            sources = ("run.py", "dng.py", "n7_align.py", "n7_dng.py", "vivo_hdr_export.py")
-            for item in previous.infolist():
-                if item.filename not in sources:
-                    runtime.writestr(item, previous.read(item))
-            for name in sources:
-                runtime.write(root / "mobile-jsr-sf" / name, name)
+        runtime_sources = {
+            "assets/jsr-sf-runtime.zip": ("mobile-jsr-sf", ("run.py", "dng.py", "n7_align.py", "n7_dng.py", "vivo_hdr_export.py")),
+            "assets/jtl-runtime.zip": ("mobile-jtl", ("jtl/engine.py", "jtl/mobile.py", "jtl/raw_core.py")),
+            "assets/m9-runtime.zip": ("m9", ("m9_mobile.py",)),
+        }
+        for asset, (directory, sources) in runtime_sources.items():
+            with zipfile.ZipFile(BytesIO(original.read(asset))) as previous, \
+                    zipfile.ZipFile(entries[asset], "w", zipfile.ZIP_DEFLATED) as runtime:
+                for item in previous.infolist():
+                    if item.filename not in sources:
+                        with previous.open(item) as source, runtime.open(item, "w") as destination:
+                            shutil.copyfileobj(source, destination, 1 << 20)
+                for name in sources:
+                    runtime.write(root / directory / name, name)
         if args.qnn_runtime:
             with zipfile.ZipFile(args.qnn_runtime) as qnn:
                 for name in ("libQnnHtp.so", "libQnnHtpPrepare.so", "libQnnSystem.so"):
@@ -148,7 +158,9 @@ def main():
             target.write(path, name, compress_type=zipfile.ZIP_STORED)
 
     aligned = output / "camera-aligned.apk"
-    signed = output / "JCAMR6.2.apk"
+    version = ElementTree.parse(root / "app/AndroidManifest.xml").getroot().attrib[
+        "{http://schemas.android.com/apk/res/android}versionName"]
+    signed = output / f"JCAMR{version}.apk"
     run(tools / "zipalign.exe", "-f", "-P", "16", "4", unaligned, aligned)
     signer = [*java, "-Xmx128m", "-jar", tools / "lib/apksigner.jar"]
     run(*signer, "sign", "--ks", args.signing_key, "--ks-key-alias", "development",
@@ -164,9 +176,10 @@ def main():
         for name, path in vivo_files.items():
             with package.open(name) as packaged, path.open("rb") as built:
                 assert hashlib.file_digest(packaged, "sha256").digest() == hashlib.file_digest(built, "sha256").digest(), name
-        with zipfile.ZipFile(BytesIO(package.read("assets/jsr-sf-runtime.zip"))) as runtime:
-            for name in sources:
-                assert runtime.read(name) == (root / "mobile-jsr-sf" / name).read_bytes(), name
+        for asset, (directory, sources) in runtime_sources.items():
+            with zipfile.ZipFile(BytesIO(package.read(asset))) as runtime:
+                for name in sources:
+                    assert runtime.read(name) == (root / directory / name).read_bytes(), name
     with signed.open("rb") as stream:
         print(signed, signed.stat().st_size, hashlib.file_digest(stream, "sha256").hexdigest(), flush=True)
     aligned.unlink()

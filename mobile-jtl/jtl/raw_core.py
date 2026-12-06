@@ -14,6 +14,16 @@ UInt=ct.c_uint;Float=ct.c_float;Handle=ct.c_void_p;Pixels=ct.POINTER(ct.c_ushort
 class Metadata(ct.Structure):
     _fields_=[(field,UInt) for field in ('raw_height','raw_width','height','width','top','left','iheight','iwidth','pitch')]+[('flip',ct.c_int),('bayer',ct.c_int*4),('aspect',ct.c_double),('desc',ct.c_char*5),('black',UInt*4),('white',UInt*4),('maximum',UInt),('camera',Float*4),('daylight',Float*4),('matrix',Float*12),('xyz',Float*12)]
 
+def expand_dng(path, destination):
+    decompress = ct.CDLL(os.path.join(os.environ['JTL_LIB'], 'libjtlbayer.so')).jtl_expand
+    decompress.argtypes = [ct.c_char_p, ct.c_char_p]
+    decompress.restype = ct.c_int
+    status = decompress(os.fsencode(path), os.fsencode(destination))
+    if status < 0:
+        destination.unlink(missing_ok=True)
+        raise ValueError('读取 DNG 压缩数据失败')
+    return destination if status else path
+
 @lru_cache(maxsize=1)
 def library():
     windows=False;lib=ct.CDLL(os.path.join(os.environ['JTL_LIB'],'libjtlraw.so'));ptr=ct.POINTER

@@ -1,14 +1,16 @@
 # Jiangtherapee Cam · JCam
 
-## JCAMR6.4.2 · 加入对天玑等芯片的支持
+## JCAMR6.4.3 · JTL 提速与一瞬兼容性更新
 
-[下载 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/JCAMR6.4.2/JCAMR6.4.2.apk) · [发布说明与 SHA-256](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/JCAMR6.4.2)
+[下载 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/JCAMR6.4.3/JCAMR6.4.3.apk) · [发布说明与 SHA-256](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/JCAMR6.4.3)
 
 相机提供单帧 DNG 与 JSR N7。JSR N7 连拍 20 张并筛选清晰帧，向相册保存合成 DNG 与 JPEG。右下角滤镜库用于单帧照片，保留一瞬、JTL、绿色黑白和光谱胶片。
 
 JSR N7 在骁龙设备优先尝试 HTP，在天玑设备优先尝试 NeuroPilot APU。重建网络与帧检查各自选择可用后端，硬件加速失败时可以回退到 CPU 推理。小米 14 已完成整图拍摄验证，天玑整机出片待验证。
 
-此预发布版适用于 Android 10+ ARM64，内部版本为 6.4.2（版本码 30）。R6.4 和 R6.4.1 用户可下载 APK 覆盖安装一次，以启用后续更新提醒。[构建说明](BUILD.md#jcamr642)
+JTL 加快 10 位 Linear DNG 导出，并在使用显影回放时再生成分析图。一瞬的 RAW 处理在骁龙优先使用 HTP，在天玑依次尝试 APU、GPU 和 CPU。
+
+此预发布版适用于 Android 10+ ARM64，内部版本为 6.4.3（版本码 31）。R6.4 和 R6.4.1 用户可下载 APK 覆盖安装一次，以启用后续更新提醒。[构建说明](BUILD.md#jcamr643)
 
 ## code27 历史版本
 

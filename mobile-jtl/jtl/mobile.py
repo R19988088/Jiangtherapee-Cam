@@ -26,21 +26,38 @@ def send(kind,**v):
 def image(name,a):
     target=Path(name+'.png');temp=target.with_suffix('.tmp');Image.fromarray(a).save(temp,format='PNG',compress_level=1);temp.replace(target);return target.name
 
-def linear_dng_pixels(tiff, cancelled):
-    import tifffile
-    src = tifffile.memmap(tiff, mode='r')
+def linear_dng_pixels(src, cancelled):
     height, width = src.shape[:2]
     target = Path('render.pixels')
-    with target.open('wb') as stream:
-        shifts = np.arange(9, -1, -1, dtype=np.int32)
-        for top in range(0, height, 32):
-            if cancelled(): raise InterruptedError()
-            strip = src[top:top + 32].astype(np.float32) / 65535
-            linear = np.where(strip <= .04045, strip / 12.92, ((strip + .055) / 1.055) ** 2.4)
-            values = np.rint(linear * 1023).astype(np.uint16)
-            bits = (values[..., None] >> shifts) & 1
-            stream.write(np.packbits(bits.reshape(len(strip), -1), axis=1).tobytes())
-    return target.name, width, height
+    temporary = target.with_suffix('.partial')
+    codes = np.arange(65536, dtype=np.float32) / 65535
+    table = np.rint(eng.decode(codes) * 1023).astype(np.uint16)
+    samples = width * 3
+    groups = samples // 4
+    row_bytes = (samples * 10 + 7) // 8
+    try:
+        with temporary.open('wb') as stream:
+            for top in range(0, height, 32):
+                if cancelled(): raise InterruptedError()
+                band = table[src[top:top + 32]].reshape(-1, samples)
+                packed = np.empty((len(band), row_bytes), np.uint8)
+                pixels = band[:, :groups * 4].reshape(len(band), groups, 4)
+                octets = packed[:, :groups * 5].reshape(len(band), groups, 5)
+                octets[..., 0] = pixels[..., 0] >> 2
+                octets[..., 1] = (pixels[..., 0] << 6) | (pixels[..., 1] >> 4)
+                octets[..., 2] = (pixels[..., 1] << 4) | (pixels[..., 2] >> 6)
+                octets[..., 3] = (pixels[..., 2] << 2) | (pixels[..., 3] >> 8)
+                octets[..., 4] = pixels[..., 3]
+                if samples % 4:
+                    remainder = band[:, groups * 4:]
+                    bits = (remainder[..., None] >> np.arange(9, -1, -1)) & 1
+                    packed[:, groups * 5:] = np.packbits(bits.reshape(len(band), -1), axis=1)
+                stream.write(packed.tobytes())
+        if cancelled(): raise InterruptedError()
+        temporary.replace(target)
+        return target.name, width, height
+    finally:
+        temporary.unlink(missing_ok=True)
 
 def mask_sheet(photo,scan,anchor,cancel):
     frames=[]
@@ -56,11 +73,7 @@ def curve_tables(grade):
 def worker(path):
     path=Path(path).resolve()
     if path.suffix.lower()=='.dng':
-        decompress=ct.CDLL(os.path.join(os.environ['JTL_LIB'],'libjtlbayer.so')).jtl_expand
-        decompress.argtypes=[ct.c_char_p,ct.c_char_p];decompress.restype=ct.c_int
-        expanded=path.with_name('sensor.dng');status=decompress(os.fsencode(path),os.fsencode(expanded))
-        if status<0:raise ValueError('读取 DNG 压缩数据失败')
-        if status:path=expanded
+        path=eng.raw_core.expand_dng(path,path.with_name('sensor.dng'))
     key=os.environ.get("JTL_PREVIEW_CACHE")
     cached=read_cached(path,key)
     initial=os.environ.get('JTL_INITIAL_PROFILE','vivid')
@@ -101,20 +114,17 @@ def worker(path):
                     table=scan[4]['routing_'+str(index)][0];row=min(table.shape[0]-1,int(anchor[1]*table.shape[0]));col=min(table.shape[1]-1,int(anchor[0]*table.shape[1]));detail={'text':f'语义 {row+1} · 图像 {col+1} · 权重 {table[row,col]:.4f}'}
                 send('layer',id=serial,file=image('layer-'+str(serial%2),arr),**detail);continue
             if action=='export':
-                file=eng.export(model,photo,grade,scan[2],Path.cwd(),lambda n,total:send('progress',id=serial,value=n*100//max(1,total)),cancel)
-                jpeg=file.with_suffix('.jpg')
+                progress=lambda n,total:send('progress',id=serial,value=n*100//max(1,total))
                 if cmd.get('format')=='dng':
-                    try:
-                        pixels,w,h=linear_dng_pixels(file,cancel)
-                        send('exported',id=serial,profile=mode,pixels=pixels,width=w,height=h)
-                    finally:
-                        file.unlink(missing_ok=True);jpeg.unlink(missing_ok=True)
-                else:send('exported',id=serial,profile=mode,tiff=file.name,jpeg=jpeg.name)
+                    pixels,w,h=eng.export(model,photo,grade,scan[2],Path.cwd(),progress,cancel,
+                                          consume=linear_dng_pixels)
+                    send('exported',id=serial,profile=mode,pixels=pixels,width=w,height=h)
+                else:
+                    file=eng.export(model,photo,grade,scan[2],Path.cwd(),progress,cancel)
+                    send('exported',id=serial,profile=mode,tiff=file.name,jpeg=file.with_suffix('.jpg').name)
                 continue
             if mode not in renders or renders[mode][0]!=edge:
                 send('analysis',id=serial,file=image('proxy-'+mode,scan[1]),source=image('pre-'+mode,scan[3]))
-                if edge>512:
-                    send('masks',id=serial,file=mask_sheet(photo,scan,cmd.get('anchor',[.5,.5]),cancel),count=len(inspection.MASK_CYCLE))
                 scan,edge,view,base=model.render_preview(photo,scan,edge,cancel);scans[mode]=scan
                 renders[mode]=(edge,image('view-'+mode,view),image('input-'+mode,base));
             send('view',id=serial,file=renders[mode][1],source=renders[mode][2],tables=curve_tables(grade),quick=quick is not None);

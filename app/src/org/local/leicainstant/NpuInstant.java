@@ -156,10 +156,12 @@ public final class NpuInstant {
                 .put("crop",new JSONArray(new int[]{left,top,left+rw,top+rh})));
             if(original!=canvas)original.recycle();if(landscape!=original&&landscape!=canvas)landscape.recycle();if(resized!=landscape&&resized!=canvas)resized.recycle();
             long prepared=System.nanoTime();report.put("prepare_seconds",(prepared-start)/1e9);
-            Bitmap full=renderer.render(canvas,preset,new File(output,"native.log"));canvas.recycle();
+            Bitmap full;
+            try {full=renderer.render(canvas,preset,new File(output,"native.log"));}
+            finally {canvas.recycle();}
             long rendered=System.nanoTime();report.put("render_seconds",(rendered-prepared)/1e9);
             JSONObject stages=new JSONObject(text(new File(output,"native-stages.json")));
-            report.put("native_rgb_sha256",stages.getString("nativeRgbSha256")).put("independentNpu",true).put("nativeStages",stages);
+            report.put("native_rgb_sha256",stages.getString("nativeRgbSha256")).put("nativeStages",stages);
             Bitmap crop=Bitmap.createBitmap(full,left,top,rw,rh);if(crop!=full)full.recycle();
             if(rotated){Matrix m=new Matrix();m.setRotate(90);Bitmap t=Bitmap.createBitmap(crop,0,0,crop.getWidth(),crop.getHeight(),m,false);if(t!=crop)crop.recycle();crop=t;}
             Bitmap result=Bitmap.createScaledBitmap(crop,ow,oh,true);report.put("output_rgb_sha256",pixelSha(result));png(result,partial);

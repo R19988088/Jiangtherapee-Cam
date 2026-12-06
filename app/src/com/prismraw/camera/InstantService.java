@@ -80,10 +80,9 @@ public final class InstantService extends JobService {
     private void render(JobParameters params)throws Exception{
         long start=SystemClock.elapsedRealtime();PersistableBundle args=params.getExtras();String preset=args.getString("preset");
         prefs(this).edit().putString("state","running").putString("message","正在准备一瞬").apply();
-        File bundle=new File(getFilesDir(),"instant-runtime.tar.gz");
         File job=new File(getFilesDir(),"instant-job");job.mkdirs();
         // Only the previous, bounded work files belong here; published images are in MediaStore.
-        for(String name:new String[]{"input.image","root.log","native.log","report.json","input_srgb.png","result.png","native-stages.json","result.jpg"}){
+        for(String name:new String[]{"input.image","sensor.dng","root.log","native.log","report.json","input_srgb.png","result.png","native-stages.json","result.jpg"}){
             File f=new File(job,name);if(f.exists()&&!f.delete())throw new IOException("无法回收上次临时文件");
         }
         File input=new File(job,"input.image"),out=new File(job,"output");
@@ -101,12 +100,13 @@ public final class InstantService extends JobService {
         }else m9=null;
         File identity=new File(getApplicationInfo().nativeLibraryDir,"libjcam_instant_identity.so");
         String choice=args.getString("backend","gpu"),backend=choice.equals("cpu")?"cpu":"gpu";String fallback="";
-        if(backend.equals("gpu")){
-            prefs(this).edit().putString("runningBackend",backend).putString("message","一瞬加速处理中 · 可继续取景").apply();
+        if(backend.equals("gpu")||m9!=null){
+            String message=choice.equals("cpu")?"兼容一瞬处理中 · 较慢，可继续取景":"一瞬处理中 · 可继续取景";
+            prefs(this).edit().putString("runningBackend",backend).putString("message",message).apply();
             try{
-                if(m9!=null)org.local.leicainstant.NpuInstant.processBitmapWithRenderer(input,m9.bitmap,out,preset,(bitmap,style,nativeLog)->m9.finish(InstantNpuRuntime.render(this,bitmap,style,nativeLog)));
-                else org.local.leicainstant.NpuInstant.processWithRenderer(input,out,preset,(bitmap,style,nativeLog)->InstantNpuRuntime.render(this,bitmap,style,nativeLog));
-                if(stopped)throw new IOException("处理已中断");backend="npu";
+                if(m9!=null)org.local.leicainstant.NpuInstant.processBitmapWithRenderer(input,m9.bitmap,out,preset,(bitmap,style,nativeLog)->m9.finish(InstantNpuRuntime.render(this,bitmap,style,nativeLog,choice.equals("cpu"))));
+                else org.local.leicainstant.NpuInstant.processWithRenderer(input,out,preset,(bitmap,style,nativeLog)->InstantNpuRuntime.render(this,bitmap,style,nativeLog,false));
+                if(stopped)throw new IOException("处理已中断");backend="tflite";
 
             }catch(Exception e){
                 InstantGpuRuntime.cancel();InstantNpuRuntime.cancel();if(stopped||m9!=null)throw e;fallback=e.getClass().getSimpleName();backend="cpu";
@@ -114,7 +114,6 @@ public final class InstantService extends JobService {
             }
         }
         if(backend.equals("cpu")){
-            if(m9!=null){if(!m9.bitmap.isRecycled())m9.bitmap.recycle();throw new IOException("RAW 一瞬需要当前手机支持 NPU 加速，原片已保留");}
             prefs(this).edit().putString("runningBackend",backend).putString("message","兼容一瞬处理中 · 较慢，可继续取景和拍摄").apply();
             File runtime=InstantCpuRuntime.install(this);if(stopped)throw new IOException("处理已中断");
             org.local.leicainstant.PortableInstant.processWithExecutor(runtime,identity,input,out,preset,(nativeLog,argv)->nativeProcess(identity,nativeLog,argv));
@@ -122,23 +121,24 @@ public final class InstantService extends JobService {
         String log=new String(Files.readAllBytes(new File(out,"native.log").toPath()),StandardCharsets.UTF_8);
         String expected="JCAM_NATIVE_ID uid="+android.os.Process.myUid()+" euid="+android.os.Process.myUid();
         if(!log.contains(expected)||!log.contains("JCAM_NO_NEW_PRIVS 1")||!log.contains("JCAM_CapEff:\t0000000000000000")||!log.contains("JCAM_SELINUX u:r:untrusted_app:"))throw new IOException("一瞬普通权限验证失败");
-        File image=new File(out,backend.equals("npu")?"result.jpg":"result.png"),report=new File(out,"report.json");
+        boolean jpeg=backend.equals("tflite");
+        File image=new File(out,jpeg?"result.jpg":"result.png"),report=new File(out,"report.json");
         JSONObject receipt=new JSONObject(new String(Files.readAllBytes(report.toPath()),StandardCharsets.UTF_8));
-        if(m9!=null){InstantM9.attachProfile(this,image);receipt.put("m9Frontend",m9.receipt).put("leicaSnapshotApplied",true).put("image_preparation","Per-file RAW black/white, CFA gain maps, source/target DCP, OffLineM9 AE/TMC/CC/TDL/Gamma/CV").put("scope_limit","This RAW integration verified on SM8850; original NPU three-net runtime previously verified on SM8650. MFNR/dynamic AI matrix absent.").put("outputColorSpace","Display P3 native chain").put("output_sha256",sha(image));
+        if(m9!=null){InstantM9.attachProfile(this,image);receipt.put("m9Frontend",m9.receipt).put("leicaSnapshotApplied",true).put("image_preparation","Per-file RAW black/white, CFA gain maps, source/target DCP, OffLineM9 AE/TMC/CC/TDL/Gamma/CV").put("outputColorSpace","Display P3 native chain").put("output_sha256",sha(image));
             Files.copy(new File(job,"preview-lut.png").toPath(),new File(getFilesDir(),"instant-preview-factory.png").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
         receipt.put("engine",backend).put("requestedBackend",choice);if(!fallback.isEmpty())receipt.put("automaticFallback",fallback);
         if(!receipt.optString("status").equals("passed")||!receipt.getJSONObject("stages").getBoolean("colorfix")||!image.isFile())
             throw new IOException("三阶段处理不完整");
-        ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,"JCam_Instant_"+System.currentTimeMillis()+(backend.equals("npu")?".jpg":".png"));
-        values.put(MediaStore.Images.Media.MIME_TYPE,backend.equals("npu")?"image/jpeg":"image/png");values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/JCam/");
+        ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,"JCam_Instant_"+System.currentTimeMillis()+(jpeg?".jpg":".png"));
+        values.put(MediaStore.Images.Media.MIME_TYPE,jpeg?"image/jpeg":"image/png");values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/JCam/");
         values.put(MediaStore.Images.Media.IS_PENDING,1);Uri result=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
         if(result==null)throw new IOException("无法保存结果");boolean published=false;
         try{try(InputStream in=new FileInputStream(image);OutputStream dest=getContentResolver().openOutputStream(result)){if(dest==null)throw new IOException("无法写入结果");copy(in,dest);}
             values.clear();values.put(MediaStore.Images.Media.IS_PENDING,0);if(getContentResolver().update(result,values,null,null)!=1)throw new IOException("无法发布结果");published=true;
         }finally{if(!published)getContentResolver().delete(result,null,null);}
         double seconds=(SystemClock.elapsedRealtime()-start)/1000.0;
-        receipt.put("backend","app-uid-no-su").put("appUid",android.os.Process.myUid()).put("appWallSeconds",seconds).put("source",source.toString()).put("result",result.toString()).put("runtimeSha256",backend.equals("npu")?InstantNpuRuntime.identity(this):!backend.equals("fast")?InstantCpuRuntime.digest(this):BUNDLE);
+        receipt.put("backend","app-uid-no-su").put("appUid",android.os.Process.myUid()).put("appWallSeconds",seconds).put("source",source.toString()).put("result",result.toString()).put("runtimeSha256",jpeg?InstantNpuRuntime.identity(this):InstantCpuRuntime.digest(this));
         RawStore.audit(this,"instant-last.json",receipt);
         prefs(this).edit().putString("state","passed").putString("result",result.toString()).putString("message",String.format(java.util.Locale.CHINA,"一瞬已保存 · %.1f 秒",seconds)).apply();
         // Keep the small numerical receipt and native log, release decoded copies.
