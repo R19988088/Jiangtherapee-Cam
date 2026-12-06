@@ -16,11 +16,11 @@ class DngRaster {
 public:
     static constexpr unsigned Offset = 16384;
     static constexpr unsigned Black = 8192;
-    static constexpr unsigned DefaultScale = 32768;
     static constexpr unsigned White = 65535;
+    static constexpr unsigned Scale = White - Black;
 
-    DngRaster(const std::string& path, unsigned width, unsigned height, unsigned scale = DefaultScale)
-        : width(width), scale(scale), fd(open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600)) {
+    DngRaster(const std::string& path, unsigned width, unsigned height)
+        : width(width), fd(open(path.c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600)) {
         if (fd < 0) throw std::runtime_error("Cannot open N7 DNG raster");
         if (ftruncate(fd, Offset + off_t(width) * height * 6) != 0) {
             close(fd);
@@ -40,9 +40,9 @@ public:
                 for (unsigned c = 0; c < 3; ++c) {
                     const float sample = rgb[c * plane + site];
                     if (!std::isfinite(sample)) throw std::runtime_error("Non-finite N7 DNG sample");
-                    const float code = Black + scale * sample;
-                    clipped += code < 0.f || code > White;
-                    row[3 * dx + c] = static_cast<uint16_t>(std::clamp(code, 0.f, float(White)) + .5f);
+                    clipped += sample < 0.f || sample > 1.f;
+                    const float code = Black + Scale * std::clamp(sample, 0.f, 1.f);
+                    row[3 * dx + c] = static_cast<uint16_t>(code + .5f);
                 }
             }
             off_t at = Offset + (off_t(y + dy) * width + x) * 6;
@@ -63,7 +63,6 @@ public:
 
 private:
     unsigned width;
-    unsigned scale;
     int fd;
     std::vector<uint16_t> row;
 };

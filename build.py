@@ -21,7 +21,7 @@ def main():
  p.add_argument('--prism-deps',type=Path,help='Prism RAW workspace with the compiled Android dependencies')
  p.add_argument('--libraw-source',type=Path,help='LibRaw source used to build the Prism Android objects')
  p.add_argument('--jsr-source',type=Path,help='Optional external JSR v19.2.1 workspace overriding the bundled Classic 2x sources')
- p.add_argument('--turbojpeg-source',type=Path,help='libjpeg-turbo source directory for the optional native JSR preview encoder')
+ p.add_argument('--turbojpeg-source',type=Path,help='libjpeg-turbo source directory for N7 lossless DNG and JSR preview')
  p.add_argument('--turbojpeg-lib',type=Path,help='SIMD-enabled Android arm64 static TurboJPEG library')
  p.add_argument('--vivo-aihdr-assets',type=Path,help='Optional local PD2547MA AIHDR models and OpenCL assets')
  p.add_argument('--vivo-aihdr-calibration',type=Path,help='Directory containing the four PD2547MA AEC Chromatix binaries')
@@ -35,8 +35,8 @@ def main():
   p.error('Provide --prism-deps and --libraw-source for the mobile JSR-SF build')
  if args.vivo_aihdr_calibration and not args.vivo_aihdr_assets:
   p.error('--vivo-aihdr-calibration requires --vivo-aihdr-assets')
- if bool(args.turbojpeg_source) != bool(args.turbojpeg_lib):
-  p.error('Provide both --turbojpeg-source and --turbojpeg-lib for the native JSR preview encoder')
+ if not args.verify_only and not (args.turbojpeg_source and args.turbojpeg_lib):
+  p.error('Provide --turbojpeg-source and --turbojpeg-lib for N7 lossless DNG')
  spec=json.loads((ROOT/'source-manifest.json').read_text('utf8'));apk=args.runtime_apk.resolve()
  if digest(apk)!=spec['runtimeApk']['sha256']:raise ValueError('Expected the published code27 runtime APK; checksum differs')
  with zipfile.ZipFile(apk)as z:

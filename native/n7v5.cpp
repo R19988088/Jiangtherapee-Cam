@@ -682,8 +682,6 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_prismraw_camera_N7Job_runNati
         uint64_t dngClipped=0;
         double dngWriteMs=0, renderCpuMs=0, renderWaitMs=0;
         const n7::RenderCalibration calibration(root+"/n7-render.bin", 2*w, 2*h, phases, previewExposureScale);
-        // Retain the original sensor-domain white headroom even at the largest optical gain.
-        const auto dngScale = unsigned(n7::DngRaster::DefaultScale/calibration.maxGain);
         if (sample) {
             const Rect whole{0,0,w,h};
             auto result=pipeline.tile(whole,whole);
@@ -692,7 +690,7 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_prismraw_camera_N7Job_runNati
                     "Cannot write N7 sample");
             completed=1;
         } else {
-            n7::DngRaster dng(root+"/result.dng", 2*w, 2*h, dngScale);
+            n7::DngRaster dng(root+"/result.dng", 2*w, 2*h);
             Output output(env,bitmap,2*w,2*h,flip,matrix,calibration);
             std::future<void> rendering;
             auto finishRendering = [&] {
@@ -741,7 +739,7 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_prismraw_camera_N7Job_runNati
                        double(Halo),pipeline.frameInferenceMs,double(pipeline.mappedInputs),double(pipeline.copiedInputs),
                        pipeline.lookaheadMs,double(std::count(motion.accepted.begin(),motion.accepted.end(),1)),
                        dngWriteMs,double(dngClipped),n7::DngRaster::Offset,n7::DngRaster::Black,
-                       double(dngScale),n7::DngRaster::White,calibration.exposure,double(calibration.mapCount),
+                        n7::DngRaster::Scale,n7::DngRaster::White,calibration.exposure,double(calibration.mapCount),
                        calibration.darktableEv,calibration.meterSamples,renderCpuMs,renderWaitMs,
                        pipeline.lookaheadWaitMs,uploadMs};
         auto result=env->NewDoubleArray(std::size(values));

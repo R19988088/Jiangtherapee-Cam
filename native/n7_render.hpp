@@ -78,7 +78,6 @@ public:
                     if (!std::isfinite(value) || value <= 0.f || value > 64.f)
                         throw std::runtime_error("Invalid N7 lens shading gain");
                     values[col] = value;
-                    maxGain = std::max(maxGain, value);
                 }
                 for (unsigned col = 0; col < width; ++col) {
                     const double pos = std::clamp((((col+.5)/width)-ox)/sx, 0., double(cols-1));
@@ -108,7 +107,7 @@ public:
         }
     }
 
-    float exposure, darktableEv = 0.f, meterSamples = 0.f, maxGain = 1.f;
+    float exposure, darktableEv = 0.f, meterSamples = 0.f;
     unsigned mapCount = 0;
 
 private:

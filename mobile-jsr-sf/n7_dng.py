@@ -1,4 +1,4 @@
-"""Finish an N7 camera-linear raster in place as a strip-organized DNG."""
+"""Package an N7 camera-linear raster as a lossless JPEG DNG."""
 
 from fractions import Fraction
 import json
@@ -7,11 +7,13 @@ from pathlib import Path
 import shutil
 import struct
 import sys
+import tempfile
 
 from PIL import Image, JpegImagePlugin
 import tifffile
 
 import classic_dng_profile as profile
+from lossless_jpeg import encode_rgb16
 
 
 def field(kind, *values):
@@ -112,8 +114,8 @@ def finish(dest, reference, preview, spec):
     start, black, scale, white = (spec[key] for key in ("offset", "black", "scale", "white"))
     eo_raw = start + w * h * 6
     jpeg_size = preview.stat().st_size
-    if dest.stat().st_size != eo_raw or eo_raw + jpeg_size >= 2**32:
-        raise ValueError("Invalid N7 raster size for classic TIFF")
+    if dest.stat().st_size != eo_raw:
+        raise ValueError("Invalid N7 raster size")
     with Image.open(preview) as jpeg:
         pw, ph = jpeg.size
         subsampling = JpegImagePlugin.get_sampling(jpeg)
@@ -126,7 +128,41 @@ def finish(dest, reference, preview, spec):
     if spec.get("darktableAuto"):
         baseline = 0.0
     baseline += log2((white - black) / scale * spec.get("renderExposureScale", 1.0))
-    main = image_fields(pw, ph, 8, 6, 7, ph, (eo_raw,), (jpeg_size,))
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        packed = Path(tmp) / dest.name
+        with packed.open("wb") as output, dest.open("rb") as source, preview.open("rb") as jpeg:
+            output.seek(start)
+            source.seek(start)
+            rows = 64
+            offsets, lengths = [], []
+            for y in range(0, h, rows):
+                count = min(rows, h - y)
+                strip = encode_rgb16(source.read(count * w * 6), w, count)
+                offsets.append(output.tell())
+                lengths.append(output.write(strip))
+            preview_start = output.tell()
+            if preview_start + jpeg_size >= 2**32:
+                raise ValueError("N7 compressed raster exceeds classic TIFF size")
+            shutil.copyfileobj(jpeg, output, 1 << 20)
+            output.seek(0)
+            write_header(output, w, h, pw, ph, start, black, white, orientation, identity, exif_fields,
+                         baseline, subsampling, preview_start, jpeg_size, rows, offsets, lengths)
+        with tifffile.TiffFile(packed) as saved:
+            main = saved.pages[0]
+            raw = main.pages[0]
+            if (main.shape != (ph, pw, 3) or main.databytecounts != (jpeg_size,) or main.compression != 7
+                    or raw.shape != (h, w, 3) or raw.bitspersample != 16 or raw.photometric != 34892
+                    or raw.compression != 7 or raw.dataoffsets != tuple(offsets)
+                    or raw.databytecounts != tuple(lengths) or raw.tags[50717].value != (white,) * 3):
+                raise ValueError("N7 DNG header verification failed")
+        packed.replace(dest)
+    print(f"N7_DNG {w}x{h} linear RGB16 lossless JPEG, {len(offsets)} strips, "
+          f"{dest.stat().st_size} bytes", flush=True)
+
+
+def write_header(output, w, h, pw, ph, start, black, white, orientation, identity, exif_fields,
+                 baseline, subsampling, preview_start, jpeg_size, rows, offsets, lengths):
+    main = image_fields(pw, ph, 8, 6, 7, ph, (preview_start,), (jpeg_size,))
     main.update(identity)
     main.update({
         254: field(4, 1), 274: field(3, orientation), 305: field(2, "JCam N7 V5"),
@@ -136,10 +172,7 @@ def finish(dest, reference, preview, spec):
         50730: field(10, round(baseline * 1_000_000), 1_000_000),
         50970: field(4, 2),
     })
-    rows = 64
-    offsets = tuple(start + y * w * 6 for y in range(0, h, rows))
-    lengths = tuple(min(rows, h - y) * w * 6 for y in range(0, h, rows))
-    raw = image_fields(w, h, 16, 34892, 1, rows, offsets, lengths)
+    raw = image_fields(w, h, 16, 34892, 7, rows, offsets, lengths)
     raw.update({
         254: field(4, 0), 50713: field(3, 1, 1),
         50714: field(5, black, 1, black, 1, black, 1),
@@ -155,19 +188,7 @@ def finish(dest, reference, preview, spec):
     header = b"II*\0\x08\0\0\0" + ifd(main, 8) + raw_ifd + ifd(exif_fields, exif_start)
     if len(header) > start:
         raise ValueError("N7 DNG directories exceed reserved header")
-    with dest.open("r+b") as output, preview.open("rb") as jpeg:
-        output.write(header)
-        output.seek(eo_raw)
-        shutil.copyfileobj(jpeg, output, 1 << 20)
-    with tifffile.TiffFile(dest) as saved:
-        main = saved.pages[0]
-        raw = main.pages[0]
-        if (main.shape != (ph, pw, 3) or main.databytecounts != (jpeg_size,) or main.compression != 7
-                or raw.shape != (h, w, 3) or raw.bitspersample != 16 or raw.photometric != 34892
-                or raw.dataoffsets != offsets or raw.databytecounts != lengths
-                or raw.tags[50717].value != (white,) * 3):
-            raise ValueError("N7 DNG header verification failed")
-    print(f"N7_DNG {w}x{h} linear RGB16, {len(offsets)} strips, {dest.stat().st_size} bytes", flush=True)
+    output.write(header)
 
 
 if __name__ == "__main__":

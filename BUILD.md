@@ -1,5 +1,9 @@
 # 构建 Jiangtherapee Cam
 
+## JCam V7.2
+
+`v7.2.0` 使用 Android 版本号 37。N7 原生库使用 `native/n7v5.cpp` 和 `native/n7_dng_raster.hpp` 写入线性 RGB，黑电平为 8192，白电平为 65535。用 `tools/build_r62.py` 打包，传入下文所列的 libjpeg-turbo 源码和静态库参数。
+
 ## JCam V7
 
 标签 `v7.0.0` 对应 JCam V7 源码。发行 APK 复用经验证的 R6.4.3 运行时，包含本标签的 Java、资源、M9 Python 和原生色彩插值实现。`tools/build_r62.py` 可用 R6.4.3 APK 作基础，重新构建时会编译 `native/m9_lut.cpp` 并打包对应的 M9 Python 源码。沿用下节的工具链和依赖。
@@ -48,12 +52,13 @@ $env:JCAM_BUILD_TOOLS = '/path/to/android-sdk/build-tools/35.0.0'
 $env:JCAM_JDK_BIN = '/path/to/jdk-17/bin'
 $env:JCAM_NDK = '/path/to/android-ndk-r29'
 python -B build.py --runtime-apk /path/to/JCam-RAW-OffLineM9.apk `
-  --prism-deps /path/to/PrismRaw --libraw-source /path/to/LibRaw-0.22.1
+  --prism-deps /path/to/PrismRaw --libraw-source /path/to/LibRaw-0.22.1 `
+  --turbojpeg-source /path/to/libjpeg-turbo --turbojpeg-lib /path/to/libturbojpeg.a
 ```
 
 生成 `build/JCam-code27-unsigned.apk` 和 `build/build-report.json`。也可用同名命令参数传入工具路径；其他桌面系统的工具链选择已写入入口，但本次构建实测平台为 Windows。
 
-JSR-SF 的高速预览编码使用 [libjpeg-turbo 3.1.4](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.1.4)。为 Android arm64 / API 29 配置 CMake，开启 `WITH_SIMD` 和 `ENABLE_STATIC`，关闭 `ENABLE_SHARED`、`WITH_TOOLS` 和 `WITH_TESTS`，构建 `turbojpeg-static` 目标。向 `build.py` 增加 `--turbojpeg-source`（解包后的源码目录）及 `--turbojpeg-lib`（生成的 `libturbojpeg.a`）。不传这两个参数时，预览使用随应用打包的 Pillow 编码。两种构建均输出全尺寸 4:4:4、质量 95 的 JPEG。
+JSR-SF 的预览编码和 N7 的 16 位无损 JPEG DNG 使用 [libjpeg-turbo 3.1.4](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.1.4)。为 Android arm64 / API 29 配置 CMake，开启 `WITH_SIMD` 和 `ENABLE_STATIC`，关闭 `ENABLE_SHARED`、`WITH_TOOLS` 和 `WITH_TESTS`，构建 `turbojpeg-static` 目标。向 `build.py` 或 `tools/build_r62.py` 传入 `--turbojpeg-source`（解包后的源码目录）及 `--turbojpeg-lib`（生成的 `libturbojpeg.a`）。
 
 This software is based in part on the work of the Independent JPEG Group. The TurboJPEG BSD license is included at `assets/third-party/libjpeg-turbo-LICENSE.md`.
 
@@ -63,6 +68,7 @@ This software is based in part on the work of the Independent JPEG Group. The Tu
 $env:JCAM_SIGN_PASSWORD = '<your signing password>'
 python -B build.py --runtime-apk /path/to/JCam-RAW-OffLineM9.apk `
   --prism-deps /path/to/PrismRaw --libraw-source /path/to/LibRaw-0.22.1 `
+  --turbojpeg-source /path/to/libjpeg-turbo --turbojpeg-lib /path/to/libturbojpeg.a `
   --keystore /path/to/your.keystore --key-alias your-key
 ```
 

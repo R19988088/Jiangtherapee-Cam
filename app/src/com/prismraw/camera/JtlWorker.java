@@ -59,14 +59,15 @@ final class JtlWorker implements AutoCloseable {
     static synchronized File install(Context app)throws Exception{
         File base=app.getNoBackupFilesDir(), target=new File(base,"jtl-103-r8-wb"), staging=new File(base,"jtl-103-installing");
         File generation=new File(target,"library-dir"); String libDir=app.getApplicationInfo().nativeLibraryDir;
-        if(new File(target,"jtl/linear_dng.py").isFile()&&generation.isFile()&&libDir.equals(new String(Files.readAllBytes(generation.toPath()),StandardCharsets.UTF_8)))return target;
+        String runtimeVersion="linear-highlight-1\n"+libDir;
+        if(generation.isFile()&&runtimeVersion.equals(new String(Files.readAllBytes(generation.toPath()),StandardCharsets.UTF_8)))return target;
         remove(target);
         remove(staging); if(!staging.mkdir())throw new IOException("无法准备本机显影组件");
         try(ZipInputStream in=new ZipInputStream(new BufferedInputStream(app.getAssets().open("jtl-runtime.zip")))){
             ZipEntry item; while((item=in.getNextEntry())!=null){File dest=child(staging,item.getName());dest.getParentFile().mkdirs();if(item.isDirectory())dest.mkdirs();else try(OutputStream out=new FileOutputStream(dest)){pipe(in,out);} }
             File manifest=new File(staging,"native-links.json");JSONObject links=new JSONObject(new String(Files.readAllBytes(manifest.toPath()),StandardCharsets.UTF_8));
             Iterator<String> keys=links.keys();while(keys.hasNext()){String key=keys.next();File dest=child(staging,key);dest.getParentFile().mkdirs();File lib=child(new File(app.getApplicationInfo().nativeLibraryDir),links.getString(key));if(!lib.isFile())throw new IOException("组件缺失 · "+lib.getName());Os.symlink(lib.getAbsolutePath(),dest.getAbsolutePath());}
-            Files.write(new File(staging,"library-dir").toPath(),libDir.getBytes(StandardCharsets.UTF_8));
+            Files.write(new File(staging,"library-dir").toPath(),runtimeVersion.getBytes(StandardCharsets.UTF_8));
             if(!staging.renameTo(target))throw new IOException("显影组件初始化失败");return target;
         }finally{remove(staging);}
     }

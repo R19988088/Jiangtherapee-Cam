@@ -7,9 +7,15 @@ import cv2
 import numpy as np
 import tifffile
 
+import highlights
+from lossless_jpeg import decode_rgb16
 import sensor
 
 
+RECOVERY_CONTEXT = 256
+RECOVERY_CORE = 1536
+DEVELOPED_MODELS = {'JCam JTL Linear sRGB', 'JCam ToLeica 65000 Linear sRGB',
+                    'Prism RAW 65000 Linear sRGB'}
 BRADFORD = np.array([[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]])
 D50 = np.array([.3457 / .3585, 1., (1 - .3457 - .3585) / .3585])
 D65 = sensor.SRGB_XYZ.sum(axis=1)
@@ -145,7 +151,7 @@ def working_matrix(tags):
         result = (XYZ_SRGB @ transform * 2.0**baseline).astype('f')
         if not np.isfinite(result).all():
             raise ValueError('Linear DNG: invalid color or exposure calibration')
-        return result
+        return result, (neutral[1] / neutral).astype('f')
     except (np.linalg.LinAlgError, OverflowError) as error:
         raise ValueError('Linear DNG: invalid color or exposure calibration') from error
 
@@ -236,6 +242,20 @@ def raster_rows(path, page, top, height):
     if page.compression == 1 and page.bitspersample not in (8, 16) and not page.is_tiled:
         yield from packed_rows(path, page, top, height)
         return
+    software = page.parent.pages[0].tags.get(305)
+    if (page.compression == 7 and page.bitspersample == 16 and not page.is_tiled
+            and page.planarconfig == 1 and getattr(software, 'value', '') == 'JCam N7 V5'):
+        rows = page.rowsperstrip
+        with path.open('rb') as stream:
+            for index in range(top // rows, (top + height - 1) // rows + 1):
+                y = index * rows
+                length = page.databytecounts[index]
+                stream.seek(page.dataoffsets[index])
+                data = stream.read(length)
+                if len(data) != length:
+                    raise ValueError('Linear DNG: incomplete lossless JPEG strip')
+                yield y, decode_rgb16(data, page.imagewidth, min(rows, page.imagelength - y))
+        return
     # Use the TIFF codecs for non-contiguous strips and tiles. A tile row is the largest
     # intermediate raster. Sort by IFD index, since file offset order can differ.
     slab = None
@@ -268,6 +288,96 @@ def oriented(image, orientation):
     return image
 
 
+def float_raster(shape):
+    if math.prod(shape) * 4 <= 48 * 1024**2:
+        return np.zeros(shape, dtype='f')
+    with tempfile.TemporaryFile() as store:
+        return np.memmap(store, dtype='f', mode='w+', shape=shape)
+
+
+def normalized_rows(path, page, rect, active, levels, cancelled):
+    top, left, height, width = rect
+    black, dx, dy, gain, table = levels
+    x = np.arange(left, left + width) - active[1]
+    black_x = black[:, x % black.shape[1]] + dx[x][None, :, None]
+    filled = top
+    for y, raster in raster_rows(path, page, top, height):
+        start, end = max(y, top), min(y + len(raster), top + height)
+        if start >= end:
+            continue
+        if start != filled:
+            raise ValueError('Linear DNG: incomplete raster')
+        for y0 in range(start, end, 64):
+            if cancelled():
+                raise InterruptedError('已取消')
+            y1 = min(y0 + 64, end)
+            rows = raster[y0-y:y1-y, left:left+width]
+            if table is not None:
+                rows = table[np.minimum(rows, len(table) - 1)]
+            position = np.arange(y0, y1) - active[0]
+            rgb = rows.astype('f')
+            rgb -= black_x[position % black.shape[0]]
+            rgb -= dy[position, None, None]
+            rgb *= gain
+            np.clip(rgb, 0, 1, out=rgb)
+            yield y0, rgb, rows
+        filled = end
+    if filled != top + height:
+        raise ValueError('Linear DNG: incomplete raster')
+
+
+def recover_region(path, page, rect, bounds, active, levels, wb, cancelled):
+    top, left, height, width = rect
+    first, start, last, stop = bounds
+    restored = float_raster((last - first, stop - start, 3))
+    # Use the same neighborhood for previews and exports. Large clipped areas
+    # are processed in overlapping windows to bound the native scratch space.
+    observed = wb * np.float32(65535)
+    for y in range(first, last, RECOVERY_CORE):
+        for x in range(start, stop, RECOVERY_CORE):
+            y1, x1 = min(y + RECOVERY_CORE, last), min(x + RECOVERY_CORE, stop)
+            sy, sx = max(top, y - RECOVERY_CONTEXT), max(left, x - RECOVERY_CONTEXT)
+            ey = min(top + height, y1 + RECOVERY_CONTEXT)
+            ex = min(left + width, x1 + RECOVERY_CONTEXT)
+            h, w = ey - sy, ex - sx
+            patch = np.empty((max(32, h), max(32, w), 3), dtype='f')
+            for offset, rgb, _ in normalized_rows(path, page, (sy, sx, h, w), active, levels, cancelled):
+                patch[offset-sy:offset-sy+len(rgb), :w] = rgb * wb
+            patch[:h, w:] = patch[:h, w-1:w]
+            patch[h:] = patch[h-1:h]
+            highlights.recover(patch, wb, observed, cancelled)
+            restored[y-first:y1-first, x-start:x1-start] = patch[y-sy:y1-sy, x-sx:x1-sx] / wb
+    return restored
+
+
+def render_rows(bands, output, rect, matrix, cancelled, progress=None):
+    top, _, height, width = rect
+    th, tw = output.shape[:2]
+    row_out = 0
+    row_end = height / th
+    for y, rgb in bands:
+        sensor.to_working(rgb, matrix, None, cancelled, inplace=True)
+        start = y - top
+        if (th, tw) == (height, width):
+            output[start:start+len(rgb)] = rgb
+        else:
+            # Integrate strips on one global area-resampling grid.
+            slab = cv2.resize(rgb, (tw, len(rgb)), interpolation=cv2.INTER_AREA)
+            for offset, row in enumerate(slab, start):
+                if row_end <= offset + 1:
+                    output[row_out] += (row_end - offset) * row
+                    row_out += 1
+                    old_end, row_end = row_end, (row_out + 1) * height / th
+                    if row_out < th:
+                        output[row_out] += (offset + 1 - old_end) * row
+                else:
+                    output[row_out] += row
+        if progress:
+            progress(start + len(rgb), height)
+    if (th, tw) != (height, width):
+        output *= th / height
+
+
 def read(path, edge, cancelled, progress=None):
     try:
         doc = tifffile.TiffFile(path)
@@ -281,63 +391,56 @@ def read(path, edge, cancelled, progress=None):
             raise ValueError('Linear DNG: unsupported RGB sample layout')
         tags = {**{t.code: t for t in doc.pages[0].tags.values()}, **{t.code: t for t in page.tags.values()}}
         orientation = int(values(tags, 274, 1)[0])
-        matrix = working_matrix(tags)
-        active, (top, left, height, width) = geometry(page)
-        black, dx, dy, gain, table = normalization(page, active)
+        matrix, wb = working_matrix(tags)
+        active, rect = geometry(page)
+        top, left, height, width = rect
+        levels = normalization(page, active)
         scale = min(1., edge / max(width, height)) if edge else 1.
         tw, th = max(1, round(width * scale)), max(1, round(height * scale))
-        shape = (th, tw, 3)
-        if math.prod(shape) * 4 > 48 * 1024**2:
-            with tempfile.TemporaryFile() as store:
-                output = np.memmap(store, dtype='f', mode='w+', shape=shape)
-        else:
-            output = np.zeros(shape, dtype='f')
+        output = float_raster((th, tw, 3))
 
-        x = np.arange(left, left + width) - active[1]
-        black_x = black[:, x % black.shape[1]] + dx[x][None, :, None]
-        row_out = 0
-        row_end = height / th
-        filled = 0
-        for y, raster in raster_rows(path, page, top, height):
-            if cancelled():
-                raise InterruptedError('已取消')
-            start, end = max(y, top), min(y + len(raster), top + height)
-            if start >= end:
-                continue
-            if start - top != filled:
-                raise ValueError('Linear DNG: incomplete raster')
-            for y0 in range(start, end, 64):
-                y1 = min(y0 + 64, end)
-                rows = raster[y0-y:y1-y, left:left+width]
-                if table is not None:
-                    rows = table[np.minimum(rows, len(table) - 1)]
-                position = np.arange(y0, y1) - active[0]
-                rgb = rows.astype('f')
-                rgb -= black_x[position % black.shape[0]]
-                rgb -= dy[position, None, None]
-                rgb *= gain
-                np.clip(rgb, 0, 1, out=rgb)
-                sensor.to_working(rgb, matrix, None, cancelled, inplace=True)
-                if scale == 1.:
-                    output[y0-top:y1-top] = rgb
-                else:
-                    # Integrate strips on one global area-resampling grid. Partial rows carry
-                    # their weight across strip boundaries, including an odd crop origin.
-                    slab = cv2.resize(rgb, (tw, len(rgb)), interpolation=cv2.INTER_AREA)
-                    for offset, row in enumerate(slab, y0 - top):
-                        if row_end <= offset + 1:
-                            output[row_out] += (row_end - offset) * row
-                            row_out += 1
-                            old_end, row_end = row_end, (row_out + 1) * height / th
-                            if row_out < th:
-                                output[row_out] += (offset + 1 - old_end) * row
-                        else:
-                            output[row_out] += row
-                filled = y1 - top
-            if progress:
-                progress(filled, height)
-        if filled != height:
-            raise ValueError('Linear DNG: incomplete raster')
-        if scale != 1.:
-            output *= th / height
+        def source():
+            return normalized_rows(path, page, rect, active, levels, cancelled)
+
+        if getattr(tags.get(50708), 'value', None) in DEVELOPED_MODELS:
+            render_rows(((y, rgb) for y, rgb, _ in source()), output, rect, matrix, cancelled, progress)
+            return oriented(output, orientation), max(width, height)
+
+        # Match the recovery engine's 95% shoulder once the source reaches its
+        # white level. Detect from linearized codes, before WB or BaselineExposure.
+        white = values(page.tags, 50717, (1 << page.bitspersample) - 1)
+        shoulder = np.ceil(white - .05 / levels[3])
+        first, start, last, stop = top + height, left + width, top, left
+        clipped = False
+
+        def bands():
+            nonlocal first, start, last, stop, clipped
+            for y, rgb, rows in source():
+                near = ((rows[..., 0] >= shoulder[0]) | (rows[..., 1] >= shoulder[1])
+                        | (rows[..., 2] >= shoulder[2]))
+                if near.any():
+                    clipped |= bool(np.any(rows[near] >= white))
+                    ys = np.flatnonzero(near.any(axis=1))
+                    xs = np.flatnonzero(near.any(axis=0))
+                    first, last = min(first, y + ys[0]), max(last, y + ys[-1] + 1)
+                    start, stop = min(start, left + xs[0]), max(stop, left + xs[-1] + 1)
+                yield y, rgb
+
+        render_rows(bands(), output, rect, matrix, cancelled, progress)
+        if clipped:
+            restored = recover_region(path, page, rect, (first, start, last, stop), active, levels, wb, cancelled)
+            if (th, tw) == (height, width):
+                sensor.to_working(restored, matrix, None, cancelled, inplace=True)
+                output[first-top:last-top, start-left:stop-left] = restored
+                return oriented(output, orientation), max(width, height)
+
+            def corrected():
+                for y, rgb, _ in source():
+                    a, b = max(y, first), min(y + len(rgb), last)
+                    if a < b:
+                        rgb[a-y:b-y, start-left:stop-left] = restored[a-first:b-first]
+                    yield y, rgb
+
+            output.fill(0)
+            render_rows(corrected(), output, rect, matrix, cancelled)
         return oriented(output, orientation), max(width, height)

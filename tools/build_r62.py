@@ -18,6 +18,8 @@ def main():
     for name in ("base", "out", "sdk", "jdk", "java-deps", "signing-key"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--ndk-clang", type=Path, required=True, help="Android NDK host clang executable")
+    parser.add_argument("--turbojpeg-source", type=Path, required=True, help="libjpeg-turbo source directory")
+    parser.add_argument("--turbojpeg-lib", type=Path, required=True, help="Android arm64 libturbojpeg.a")
     parser.add_argument("--qnn-runtime", type=Path, help="Supply device libraries for bases without QNN V73")
     parser.add_argument("--litert-sdk", type=Path, required=True,
                         help="LiteRT 2.4.1 headers under include/ and arm64 libraries under jni/arm64-v8a/")
@@ -70,6 +72,11 @@ def main():
     run(args.ndk_clang, "--driver-mode=g++", "--target=aarch64-linux-android29",
         "-std=c++17", "-O3", "-shared", "-fPIC", "-static-libstdc++",
         "-Wl,-z,max-page-size=16384", root / "native/m9_lut.cpp", "-o", m9_lut, "-ljnigraphics")
+    jpeg = output / "libJCamJsrJpeg.so"
+    run(args.ndk_clang, "--driver-mode=g++", "--target=aarch64-linux-android29",
+        "-std=c++17", "-O3", "-shared", "-fPIC", "-static-libstdc++",
+        "-Wl,-z,max-page-size=16384", "-Wl,--exclude-libs,ALL", "-I", args.turbojpeg_source / "src",
+        root / "native/jsr_sf_jpeg.cpp", args.turbojpeg_lib, "-o", jpeg)
     litert = args.litert_sdk.resolve()
     litert_libraries = litert / "jni/arm64-v8a"
     litert_files = ("libLiteRt.so", "libLiteRtClGlAccelerator.so",
@@ -109,6 +116,8 @@ def main():
         "lib/arm64-v8a/libJCamDarktableAE.so": darktable_meter,
         "lib/arm64-v8a/libJCamN7Diagnostics.so": diagnostics,
         "lib/arm64-v8a/libJCamM9.so": m9_lut,
+        "lib/arm64-v8a/libJCamJsrJpeg.so": jpeg,
+        "assets/third-party/libjpeg-turbo-LICENSE.md": args.turbojpeg_source / "LICENSE.md",
         "lib/arm64-v8a/libJCamN7LiteRt.so": accelerator,
         **{"lib/arm64-v8a/" + name: litert_libraries / name for name in litert_files},
         "assets/third-party/litert/LICENSE": litert / "LICENSE",
@@ -126,7 +135,7 @@ def main():
     with zipfile.ZipFile(args.base) as original, zipfile.ZipFile(unaligned, "a", zipfile.ZIP_DEFLATED) as target:
         runtime_sources = {
             "assets/jsr-sf-runtime.zip": ("mobile-jsr-sf", ("run.py", "dng.py", "n7_align.py", "n7_dng.py", "vivo_hdr_export.py")),
-            "assets/jtl-runtime.zip": ("mobile-jtl", ("jtl/engine.py", "jtl/linear_dng.py", "jtl/mobile.py", "jtl/raw_core.py")),
+            "assets/jtl-runtime.zip": ("mobile-jtl", ("jtl/engine.py", "jtl/linear_dng.py", "jtl/lossless_jpeg.py", "jtl/mobile.py", "jtl/raw_core.py")),
             "assets/m9-runtime.zip": ("m9", ("m9_mobile.py", "m9/dcp.py")),
         }
         for asset, (directory, sources) in runtime_sources.items():
