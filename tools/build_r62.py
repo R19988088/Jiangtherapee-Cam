@@ -18,6 +18,8 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--ndk-clang", type=Path, required=True, help="Android NDK host clang executable")
     parser.add_argument("--qnn-runtime", type=Path, help="Supply device libraries for bases without QNN V73")
+    parser.add_argument("--litert-sdk", type=Path, required=True,
+                        help="LiteRT 2.4.1 headers under include/ and arm64 libraries under jni/arm64-v8a/")
     vivo_inputs = ("vivo-clang", "vivo-opencv", "vivo-assets", "vivo-calibration")
     for name in vivo_inputs:
         parser.add_argument("--" + name, type=Path)
@@ -57,6 +59,21 @@ def main():
     darktable_meter = output / "libJCamDarktableAE.so"
     run(args.ndk_clang, "--target=aarch64-linux-android29", "-std=c11", "-O3", "-ffp-contract=off",
         "-shared", "-fPIC", "-Wl,-z,max-page-size=16384", darktable_source, "-o", darktable_meter, "-lm")
+    diagnostics = output / "libJCamN7Diagnostics.so"
+    run(args.ndk_clang, "--target=aarch64-linux-android29", "-std=c++17", "-O2",
+        "-shared", "-fPIC", "-Wl,-z,max-page-size=16384", root / "native/n7_diagnostics.cpp",
+        "-o", diagnostics, "-lc++", "-ldl", "-lneuralnetworks")
+    litert = args.litert_sdk.resolve()
+    litert_libraries = litert / "jni/arm64-v8a"
+    litert_files = ("libLiteRt.so", "libLiteRtClGlAccelerator.so",
+                    "libLiteRtCompilerPlugin_MediaTek.so", "libLiteRtDispatch_MediaTek.so")
+    accelerator = output / "libJCamN7LiteRt.so"
+    run(args.ndk_clang, "--target=aarch64-linux-android29", "-std=c++17", "-O2",
+        "-shared", "-fPIC", "-Wl,-z,max-page-size=16384", "-I", litert / "include",
+        root / "native/n7_litert.cpp", "-ldl", "-lc++", "-o", accelerator)
+    from port_n7_prior_padding import convert
+    prior = output / "prior-compatible.tflite"
+    prior.write_bytes(convert((root / "app/assets/n7v5/prior.tflite").read_bytes()))
     classes = output / "classes"
     dex = output / "dex"
     classes.mkdir(exist_ok=True)
@@ -83,10 +100,15 @@ def main():
     entries = {
         **{"lib/arm64-v8a/" + name: output / name for name in ("libprism.so", "libJCamN7.so")},
         "lib/arm64-v8a/libJCamDarktableAE.so": darktable_meter,
+        "lib/arm64-v8a/libJCamN7Diagnostics.so": diagnostics,
+        "lib/arm64-v8a/libJCamN7LiteRt.so": accelerator,
+        **{"lib/arm64-v8a/" + name: litert_libraries / name for name in litert_files},
+        "assets/third-party/litert/LICENSE": litert / "LICENSE",
         "assets/third-party/darktable/auto_exposure.c": darktable_source,
         "assets/third-party/darktable/COPYING": root / "LICENSE",
         **{"assets/n7v5/" + name: root / "app/assets/n7v5" / name
            for name in ("kernels.cl", "prior.tflite", "frame.tflite")},
+        "assets/n7v5/prior-compatible.tflite": prior,
         "assets/jsr-sf-runtime.zip": output / "jsr-sf-runtime.zip",
         **vivo_files,
     }

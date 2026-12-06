@@ -38,6 +38,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private int currentIso=100,requestedIso=100;private long currentTime=10000000,requestedTime=10000000;private float currentFocus;private int evIndex;
     private static final String SINGLE_DNG_LABEL="单帧 DNG";
     private static final String N7_LABEL="JSR N7";
+    private static final String N7_PLATFORM_NOTICE_SHOWN="n7PlatformNoticeShown";
     private static final String SUPER_RAW_LABEL="SuperRAW";
     private final BroadcastReceiver hdrFinished=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){refreshThumbnail();showRenderError();}
@@ -69,6 +70,11 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private Button n7Bar;
     private ClipDrawable n7Fill;
     private boolean n7Installed;
+    private N7Htp.Fallback n7FallbackEvent, n7AcknowledgedFallback;
+    private AlertDialog n7PlatformNotice;
+    private AlertDialog n7FallbackDialog;
+    private TextView n7FallbackDetails;
+    private String n7DiagnosticReport;
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private final Handler instantMain=new Handler(Looper.getMainLooper());
     private String lastInstantResult="";
@@ -219,8 +225,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         status=text("等待相机权限",11,TEXT);status.setGravity(Gravity.CENTER);status.setBackgroundColor(0x78171816);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);dock.addView(status,new LinearLayout.LayoutParams(-1,dp(26)));
     }
-    @Override protected void onResume(){super.onResume();if(deviceOrientation!=null&&deviceOrientation.canDetectOrientation())deviceOrientation.enable();resumed=true;lastInstantResult=InstantService.prefs(this).getString("result","");instantPerf.reset(captureMode);instantMain.post(instantPoll);HdrRenderService.listen(this,hdrFinished);showRenderError();refreshThumbnail();updateMode();grid.shown=getSharedPreferences("preferences",0).getBoolean("grid",true);grid.invalidate();gridKey.setSelected(grid.shown);gridKey.setAlpha(grid.shown?1f:.65f);if(getSharedPreferences("preferences",0).getBoolean("keepScreen",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},41);else startCamera();}
-    @Override protected void onPause(){instantExposure.stop();if(deviceOrientation!=null)deviceOrientation.disable();previewLookStats.stop(this);previewStyle=-1;unregisterReceiver(hdrFinished);resumed=false;clearFocusMark();instantPerf.save(getApplicationContext());instantMain.removeCallbacks(instantPoll);if(thumbnailRequest!=null)thumbnailRequest.cancel();cameraReady=false;if(n7State==N7State.ARMED)n7State=N7State.IDLE;refreshCaptureControls();if(engine!=null)engine.close();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(deviceOrientation!=null&&deviceOrientation.canDetectOrientation())deviceOrientation.enable();resumed=true;showN7Fallback();lastInstantResult=InstantService.prefs(this).getString("result","");instantPerf.reset(captureMode);instantMain.post(instantPoll);HdrRenderService.listen(this,hdrFinished);showRenderError();refreshThumbnail();updateMode();grid.shown=getSharedPreferences("preferences",0).getBoolean("grid",true);grid.invalidate();gridKey.setSelected(grid.shown);gridKey.setAlpha(grid.shown?1f:.65f);if(getSharedPreferences("preferences",0).getBoolean("keepScreen",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},41);else startCamera();}
+    @Override protected void onPause(){instantExposure.stop();if(deviceOrientation!=null)deviceOrientation.disable();previewLookStats.stop(this);previewStyle=-1;unregisterReceiver(hdrFinished);resumed=false;hideN7Fallback();clearFocusMark();instantPerf.save(getApplicationContext());instantMain.removeCallbacks(instantPoll);if(thumbnailRequest!=null)thumbnailRequest.cancel();cameraReady=false;if(n7State==N7State.ARMED)n7State=N7State.IDLE;refreshCaptureControls();if(engine!=null)engine.close();super.onPause();}
     @Override protected void onDestroy(){thumbnailWorker.shutdownNow();if(engine!=null)engine.destroy();instantExposure.close();super.onDestroy();}
     @Override public void onRequestPermissionsResult(int request,String[] names,int[] values){super.onRequestPermissionsResult(request,names,values);if(request==41&&values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED)startCamera();else{state("需要相机权限才能取景和拍摄",false);new AlertDialog.Builder(this).setTitle("允许相机权限").setMessage("允许 JCam 使用相机取景和保存原始 DNG。你也可以在照片页导入已有 DNG。").setPositiveButton("应用设置",(d,w)->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())))).setNegativeButton("取消",null).show();}}
     private void startCamera(){
@@ -418,8 +424,72 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
 
     private void prewarmN7() {
-        N7Htp.prewarm(this);
+        N7Htp.prewarm(this, fallback -> runOnUiThread(() -> n7Fallback(fallback)));
         JtlWorker.prepare(this);
+    }
+
+    @Override public void n7Fallback(N7Htp.Fallback fallback) {
+        if (isFinishing() || isDestroyed() || fallback == n7AcknowledgedFallback) return;
+        if (fallback != n7FallbackEvent) {
+            n7FallbackEvent = fallback;
+            n7DiagnosticReport = "正在检测此设备可用的加速接口…";
+            Context app = getApplicationContext();
+            new Thread(() -> N7Diagnostics.collect(app, report -> runOnUiThread(() -> {
+                if (n7FallbackEvent != fallback || isDestroyed()) return;
+                n7DiagnosticReport = report;
+                if (n7FallbackDetails != null) n7FallbackDetails.setText(n7FallbackMessage());
+            })), "n7-device-diagnostics").start();
+        }
+        showN7Fallback();
+    }
+
+    private String n7FallbackMessage() {
+        return "JSR N7 的部分或全部网络已改用 CPU 推理，合成可能需要数分钟。\n\n"
+                + n7FallbackEvent.reason + "\n\n" + n7DiagnosticReport;
+    }
+
+    private void showN7Fallback() {
+        if (!resumed || isFinishing() || isDestroyed() || n7FallbackEvent == null
+                || n7FallbackDialog != null || n7PlatformNotice != null) return;
+        ScrollView scroll = new ScrollView(this);
+        n7FallbackDetails = new TextView(this);
+        n7FallbackDetails.setTextSize(14);
+        n7FallbackDetails.setPadding(dp(24), dp(10), dp(24), dp(12));
+        n7FallbackDetails.setText(n7FallbackMessage());
+        scroll.addView(n7FallbackDetails);
+        n7FallbackDialog = new AlertDialog.Builder(this)
+                .setTitle("JSR N7 已切换到 CPU")
+                .setView(scroll)
+                .setPositiveButton("知道了", (dialog, which) -> acknowledgeN7Fallback())
+                .setNeutralButton("复制诊断", null)
+                .setOnCancelListener(dialog -> acknowledgeN7Fallback())
+                .create();
+        n7FallbackDialog.setOnDismissListener(dialog -> {
+            if (n7FallbackDialog != dialog) return;
+            n7FallbackDialog = null;
+            n7FallbackDetails = null;
+            showN7Fallback();
+        });
+        n7FallbackDialog.show();
+        n7FallbackDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+            if (clipboard != null && n7FallbackEvent != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("JSR N7 加速诊断", n7FallbackMessage()));
+                Toast.makeText(this, "已复制诊断", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void acknowledgeN7Fallback() {
+        n7AcknowledgedFallback = n7FallbackEvent;
+        n7FallbackEvent = null;
+    }
+
+    private void hideN7Fallback() {
+        AlertDialog dialog = n7FallbackDialog;
+        n7FallbackDialog = null;
+        n7FallbackDetails = null;
+        if (dialog != null) dialog.dismiss();
     }
 
     private void refreshCaptureControls() {
@@ -568,8 +638,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             boolean active=captureMode==mode;
             String label=captureModeLabel(mode);
             Button key=button(label+(active?"   ✓":""),v->{
-                chooseMode(mode);
                 popup.dismiss();
+                chooseMode(mode);
             });
             key.setTag("pipeline_"+mode);key.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             key.setSelected(active);key.setPadding(dp(12),0,dp(12),0);
@@ -642,6 +712,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
     private void chooseMode(int mode){
         if(n7State==N7State.CAPTURING||!availableMode(mode,superRawQa))return;
+        boolean enteringN7 = captureMode != N7 && mode == N7;
         if(n7State!=N7State.PROCESSING){
             n7State=mode==N7?N7State.ARMED:N7State.IDLE;
             if(mode==N7)prewarmN7();
@@ -652,6 +723,22 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         captureMode=mode;
         updateMode();
         if(changesBurstOutput&&resumed&&engine!=null)startCamera();
+        if (enteringN7) showN7PlatformNotice();
+    }
+    private void showN7PlatformNotice() {
+        SharedPreferences preferences = getSharedPreferences("preferences", MODE_PRIVATE);
+        if (preferences.getBoolean(N7_PLATFORM_NOTICE_SHOWN, false)) return;
+        n7PlatformNotice = new AlertDialog.Builder(this)
+                .setTitle(N7_LABEL)
+                .setMessage("如果超过15s合成说明尚不支持你的手机平台算子，请联系姜尧耕 18526239392")
+                .setPositiveButton("知道了", null)
+                .create();
+        n7PlatformNotice.setOnDismissListener(dialog -> {
+            n7PlatformNotice = null;
+            showN7Fallback();
+        });
+        n7PlatformNotice.show();
+        preferences.edit().putBoolean(N7_PLATFORM_NOTICE_SHOWN, true).apply();
     }
     private static String captureModeLabel(int mode){
         if(mode==N7)return N7_LABEL;

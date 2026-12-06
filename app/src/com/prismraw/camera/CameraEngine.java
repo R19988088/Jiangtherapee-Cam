@@ -32,6 +32,7 @@ final class CameraEngine {
         void burstSaved(android.net.Uri lastFrame);
         void n7CaptureProgress(int captured);
         void n7Progress(int done, int total);
+        void n7Fallback(N7Htp.Fallback fallback);
         void n7Finished(String message, android.net.Uri result);
     }
     private static final class TapFocus {
@@ -1213,7 +1214,8 @@ final class CameraEngine {
                         + " regions=" + selection.regions + " cutoff=" + selection.cutoff
                         + " scores=" + Arrays.toString(selection.scores));
                     merged = N7Job.merge(context, batch, selection.indices,
-                            (done, total) -> main.post(() -> listener.n7Progress(done, total))).uri;
+                            (done, total) -> main.post(() -> listener.n7Progress(done, total)),
+                            fallback -> main.post(() -> listener.n7Fallback(fallback))).uri;
                     message = "N7 · 合成 DNG 和 JPEG 已保存";
                 }
             } catch (Exception | OutOfMemoryError error) {

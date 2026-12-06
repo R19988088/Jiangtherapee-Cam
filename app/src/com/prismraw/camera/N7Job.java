@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,8 +64,8 @@ final class N7Job {
         if (done == 1 || done == total || done % 8 == 0) Log.i(TAG, "Prior tile " + done + "/" + total);
     }
 
-    static RawStore.Saved merge(Context context, JsrSfBurst capture, int[] selectedIndices, Progress progress)
-            throws Exception {
+    static RawStore.Saved merge(Context context, JsrSfBurst capture, int[] selectedIndices, Progress progress,
+                                Consumer<N7Htp.Fallback> onFallback) throws Exception {
         long started = SystemClock.elapsedRealtime();
         try {
             System.loadLibrary("JCamN7");
@@ -103,7 +104,7 @@ final class N7Job {
             Log.i(TAG, "Input ready: " + batch.frames.length + " x " + width + "x" + height + " in " + inputMs + " ms");
             bitmap = Bitmap.createBitmap(jpegWidth, jpegHeight, Bitmap.Config.ARGB_8888);
             long acceleratorStart = SystemClock.elapsedRealtime();
-            N7Htp htp = N7Htp.get(context);
+            N7Htp.Job htp = N7Htp.openJob(context, onFallback);
             File kernel = new File(job, "kernels.cl");
             try (java.io.InputStream source = context.getAssets().open("n7v5/kernels.cl")) {
                 Files.copy(source, kernel.toPath());
@@ -394,7 +395,7 @@ final class N7Job {
         return result;
     }
 
-    native double[] runNative(N7Htp htp, String kernels, String directory, int width, int height, int flip,
+    native double[] runNative(N7Htp.Job htp, String kernels, String directory, int width, int height, int flip,
         int[] phase, float[] noise, double[] color, float previewExposureScale, Bitmap bitmap, int cells)
         throws IOException;
 }
