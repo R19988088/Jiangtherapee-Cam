@@ -24,6 +24,7 @@ class Grade:
     grain_iso:int=0
     temperature:int=0
     tint:int=0
+    vignette:int=0
 
 DEFAULT=Grade()
 fp=ctypes.POINTER(ctypes.c_float);up=ctypes.POINTER(ctypes.c_uint16)
@@ -63,6 +64,12 @@ def white_balance(image,temperature,tint):
     gains=np.exp2(np.array((t*.65+m*.25,-m*.5,-t*.65+m*.25),dtype=np.float32))
     gains/=np.dot(gains,np.array((.2126,.7152,.0722),dtype=np.float32))
     return np.ascontiguousarray(image*gains,dtype=np.float32)
+
+def apply_vignette(image, amount, x, y):
+    # Coordinates are normalized against the whole visible image, including for tiles.
+    strength = np.float32(np.clip(amount, -100, 100) / 200)
+    gain = np.exp2(strength * (y[:, None]**2 + x[None, :]**2))
+    return image * gain[..., None]
 
 def apply(image,grade):
     image=white_balance(image,grade.temperature,grade.tint)

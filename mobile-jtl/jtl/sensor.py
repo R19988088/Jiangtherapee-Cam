@@ -1,10 +1,12 @@
 import os
+import struct
 from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
 import ort_mobile as ort
+import tifffile
 import highlights
 
 SRGB_XYZ=np.array([[.4124564,.3575761,.1804375],[.2126729,.7151522,.0721750],[.0193339,.1191920,.9503041]])
@@ -58,6 +60,77 @@ def crop_and_orient(image, crop, flip):
     if flip & (2 if flip&4 else 1):image=image[:,::-1]
     return image
 
+
+def read_shading(path, shape):
+    if path is None or Path(path).suffix.lower() != '.dng':
+        return {}
+    with tifffile.TiffFile(path) as dng:
+        pages = list(dng.pages)
+        for page in pages:
+            if page.shape == shape and page.photometric == 32803:
+                tag = page.tags.get(51009)
+                break
+            if page.pages is not None:
+                pages.extend(page.pages)
+        else:
+            return {}
+        data = tag.value if tag is not None else b''
+    if len(data) < 4:
+        return {}
+    maps = {}
+    count, = struct.unpack_from('>I', data)
+    offset = 4
+    for _ in range(count):
+        if offset + 16 > len(data):
+            return {}
+        opcode, _, _, length = struct.unpack_from('>4I', data, offset)
+        offset += 16
+        if offset + length > len(data):
+            return {}
+        if opcode == 9:
+            if length < 76:
+                return {}
+            top, left, bottom, right, plane, planes, rp, cp, h, w, sy, sx, oy, ox, channels = struct.unpack_from('>10I4dI', data, offset)
+            phase = (top, left)
+            if (top > 1 or left > 1 or (bottom, right) != shape or phase in maps
+                    or (plane, planes, rp, cp, channels) != (0, 1, 2, 2, 1)
+                    or not (1 <= h <= 256 and 1 <= w <= 256 and length == 76 + 4*h*w)
+                    or not np.isfinite([sy, sx, oy, ox]).all() or min(sy, sx) <= 0):
+                return {}
+            grid = np.frombuffer(data, '>f4', h*w, offset + 76).astype('f').reshape(h, w)
+            if not np.all(np.isfinite(grid) & (grid > 0) & (grid <= 64)):
+                return {}
+            maps[phase] = (grid, sy, sx, oy, ox)
+        offset += length
+    return maps if len(maps) == 4 else {}
+
+
+def apply_shading(image, maps, colors, shape, left, top, cancelled):
+    h, w = image.shape[:2]
+    x = (np.arange(left, left+w, dtype='d') + .5) / shape[1]
+    y = (np.arange(top, top+h, dtype='d') + .5) / shape[0]
+    phases = []
+    for (row, col), (grid, sy, sx, oy, ox) in maps.items():
+        gx = np.clip((x - ox) / sx, 0, grid.shape[1] - 1)
+        ix = gx.astype('i')
+        a, b = grid[:, ix], grid[:, np.minimum(ix + 1, grid.shape[1] - 1)]
+        horizontal = a + (b-a) * (gx-ix).astype('f')
+        gy = np.clip((y - oy) / sy, 0, grid.shape[0] - 1)
+        iy = gy.astype('i')
+        phases.append((colors[row, col], horizontal, iy, (gy-iy).astype('f')))
+    for first in range(0, h, 128):
+        if cancelled():
+            raise InterruptedError('已取消')
+        rows = image[first:first+128]
+        gains = np.zeros_like(rows)
+        for color, horizontal, iy, fraction in phases:
+            slab = slice(first, first+len(rows))
+            idx = iy[slab]
+            a, b = horizontal[idx], horizontal[np.minimum(idx + 1, len(horizontal)-1)]
+            gains[..., color] += (.5 if color == 1 else 1.) * (a + (b-a) * fraction[slab, None])
+        rows *= gains
+
+
 def read(raw,quick,cancelled,progress=None,quick_edge=640,speed=None,retain=None,demosaicer=None,peak_plane=None):
     sizes=raw.sizes;pattern=raw.raw_pattern;desc=raw.color_desc.rstrip(b'\0')
     if pattern is None or pattern.shape!=(2,2) or desc not in (b'RGBG',b'RGB') or abs(sizes.pixel_aspect-1)>1e-4 or (sizes.iheight,sizes.iwidth)!=(sizes.height,sizes.width):return None
@@ -77,10 +150,15 @@ def read(raw,quick,cancelled,progress=None,quick_edge=640,speed=None,retain=None
     signal,observed=camera_mosaic(plane,pat,colors,black,white,wb,gain,cancelled,peak_plane)
     image=(demosaicer or demosaic)(signal,colors,gain,cancelled,progress=progress,speed=speed);del signal
     left,top,width,height=raw.visible_crop
-    crop=(left-sizes.left_margin,top-sizes.top_margin,width,height)
-    flip=int(sizes.flip)
-    image=np.ascontiguousarray(crop_and_orient(image,crop,flip))
+    left-=sizes.left_margin;top-=sizes.top_margin
+    if width<=0 or height<=0 or not (0<=left<=sizes.width-width and 0<=top<=sizes.height-height):
+        left,top,width,height=0,0,sizes.width,sizes.height
+    image=image[top:top+height,left:left+width]
     highlights.recover(image,wb,observed,cancelled)
+    shading=read_shading(getattr(raw,'path',None),plane.shape if peak_plane is None else peak_plane.shape)
+    if shading:
+        apply_shading(image,shading,colors,plane.shape,left,top,cancelled)
+    image=np.ascontiguousarray(crop_and_orient(image,(0,0,width,height),int(sizes.flip)))
     if retain:retain(image,matrix)
     return to_working(image,matrix,quick_edge if quick else None,cancelled,inplace=retain is None)
 

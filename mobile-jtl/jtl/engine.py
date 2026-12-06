@@ -148,6 +148,21 @@ def load(path,cancelled=lambda:False):
 
 def prepare(rgb,grade,speed=None):return darkroom.apply(texture.chroma(rgb,grade.chroma,speed),grade)
 
+
+def normalized_axis(indices, start, size):
+    return np.clip((indices.astype('f') + (.5 - start)) * (2. / size) - 1., -1, 1)
+
+
+def prepare_proxy(photo, grade):
+    rgb = photo.proxy
+    if grade.vignette:
+        ys, xs = photo.crop
+        height, width = rgb.shape[:2]
+        x = normalized_axis(np.arange(width), xs.start, xs.stop-xs.start)
+        y = normalized_axis(np.arange(height), ys.start, ys.stop-ys.start)
+        rgb = darkroom.apply_vignette(rgb, grade.vignette, x, y)
+    return prepare(rgb, grade)
+
 PREVIEW_EDGES=(256,512,1024,1600)
 
 def fit_edge(image,edge):
@@ -196,7 +211,7 @@ class Engine:
         return preview,controls
 
     def preview_pass(self,photo,grade,inspect,rgb=None):
-        if rgb is None:rgb=prepare(photo.proxy,grade)
+        if rgb is None:rgb=prepare_proxy(photo,grade)
         key='landscape' if photo.proxy.shape[1]==512 else 'portrait'
         names=['graded_rgb','fine','prior','grid1','grid2'];extra=SIGNALS if inspect else []
         out,fine,prior,grid1,grid2,*fields=self.session(key).run(names+extra,{'linear_rgb':nchw(rgb)})
@@ -206,7 +221,7 @@ class Engine:
 
     def analyze_preview(self,photo,grade,options=None):
         if options is not None and options.terminate:raise InterruptedError('已取消')
-        rgb=prepare(photo.proxy,grade);key='landscape' if rgb.shape[1]==512 else 'portrait'
+        rgb=prepare_proxy(photo,grade);key='landscape' if rgb.shape[1]==512 else 'portrait'
         if options is not None and options.terminate:raise InterruptedError('已取消')
         rendered,fine,prior,grid1,grid2,*fields=self.session(key).run(['graded_rgb','fine','prior','grid1','grid2',*SIGNALS],{'linear_rgb':nchw(rgb)},options)
         source=display(rgb[photo.crop]);codes=np.rint(np.clip(encode(hwc(rendered)[photo.crop]),0,1)*65535).astype('uint16')
@@ -240,7 +255,12 @@ class Engine:
                 first=max(xmin,left-halo);last=min(xmax,right+halo);upper=max(ymin,top-halo);lower=min(ymax,bottom+halo)
                 xx=np.arange(first,last,dtype=np.int32);yy=np.arange(upper,lower,dtype=np.int32)
                 sample=image[upper:lower,first:last] if 0<=first and last<=width and 0<=upper and lower<=height else image[yy.clip(0,height-1)[:,None],xx.clip(0,width-1)[None,:]]
-                source=prepare(linear(sample,already),grade,speed)
+                source=linear(sample,already)
+                if grade.vignette:
+                    vx=normalized_axis(xx.clip(0,width-1),0,width)
+                    vy=normalized_axis(yy.clip(0,height-1),0,height)
+                    source=darkroom.apply_vignette(source,grade.vignette,vx,vy)
+                source=prepare(source,grade,speed)
                 px=(xs.start+(xx.astype('f')+.5)*sx)/pw;py=(ys.start+(yy.astype('f')+.5)*sy)/ph
                 pos=np.empty((1,len(yy),len(xx),2),dtype='f');pos[0,:,:,0]=2*(px-.5*sx/pw)-1;pos[0,:,:,1]=(2*(py-.5*sy/ph)-1)[:,None]
                 inputs=dict(source=nchw(source),grid1=grid1,grid2=grid2,position=pos);result=None
