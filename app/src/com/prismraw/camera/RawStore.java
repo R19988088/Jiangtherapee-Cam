@@ -111,7 +111,7 @@ final class RawStore {
                 try(android.os.ParcelFileDescriptor input=android.os.ParcelFileDescriptor.open(template,android.os.ParcelFileDescriptor.MODE_READ_ONLY);
                     android.os.ParcelFileDescriptor output=resolver.openFileDescriptor(uri,"rwt")){
                     if(output==null)throw new IOException("无法写入 DNG");
-                    if(!compact)throw new IOException("Cloud-compatible uncompressed DNG requested");
+                    if(!compact)throw new IOException("Uncompressed DNG requested");
                     NativeRaw.packJxl(input.getFd(),output.getFd(),sensor,stride,image.getWidth(),image.getHeight());
                     jxl=true;
                 }catch(IOException|LinkageError unavailable){

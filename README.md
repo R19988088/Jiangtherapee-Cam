@@ -4,7 +4,7 @@
 
 [下载 APK](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/download/JCAMR6.4.1/JCAMR6.4.1.apk) · [发布说明与 SHA-256](https://github.com/y-g-jiang/Jiangtherapee-Cam/releases/tag/JCAMR6.4.1)
 
-相机提供单帧 DNG 与 JSR N7。JSR N7 连拍 20 张并筛选清晰帧，向相册保存合成 DNG 与 JPEG。右下角滤镜库用于单帧照片，保留一瞬、JTL、绿色黑白和光谱胶片。此版隐藏云端二瞬入口，旧设置若选中了它会回到无滤镜。
+相机提供单帧 DNG 与 JSR N7。JSR N7 连拍 20 张并筛选清晰帧，向相册保存合成 DNG 与 JPEG。右下角滤镜库用于单帧照片，保留一瞬、JTL、绿色黑白和光谱胶片。
 
 此预发布版已在小米 14 上验证。适用于 Android 10+ ARM64，应用内显示 JCAMR6.2（版本码 29）。[R6.4.1 源码与构建说明](BUILD.md#jcamr641)
 
@@ -16,7 +16,7 @@ JSR‑SF 默认连拍 10 张，输出 2× Bayer DNG，保留原片的 RGGB、BGG
 
 JSR‑SF APK SHA-256：`6ad748d4ebfc748e75ef0f798afa834ed7c7f4b1750f091730cb9c6ce844075c`。
 
-code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬、JTL 本地显影及云端二瞬。原始 DNG 保留，5000K 锁定默认开启，云端功能由使用者登录自己的小米账号。
+code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬和 JTL 本地显影。原始 DNG 保留，5000K 锁定默认开启。
 
 **兼容性**：ARM64 Android 10+，拍摄需 Camera2 RAW。完整新增 RAW 链已在小米 17 Ultra（SM8850）实测，同套 NPU 三网曾在小米 14（SM8650）验证。其他品牌及芯片尚未通过验证，非高通平台不能保证 RAW 一瞬可用；各厂家颜色与速度也不能保证一致。请阅读发布页附件 `COMPATIBILITY.md`。
 
@@ -36,4 +36,4 @@ code27 将 OffLineM9 的 RAW 前后处理接入 JCam，提供一瞬、JTL 本地
 - [JSR‑SF 移动实现及使用的 Classic 2× 模块](mobile-jsr-sf/)
 - [构建说明](BUILD.md) · [运行时与源码身份清单](source-manifest.json) · [组件声明](third_party/README.md)
 
-模型和大型运行时复用此前的一瞬 code27 APK，逐项核对校验值。构建重编译 Java、资源、RAW 和 JSR‑SF 原生适配，并重新打包可编辑的 Python 实现。第三方 SDK、既有原生库和参考 Java 核心依赖按构建文档复用。
+模型和大型运行时复用此前的一瞬 code27 APK，逐项核对校验值。构建重编译 Java、资源、RAW 和 JSR‑SF 原生适配，并重新打包可编辑的 Python 实现。第三方 SDK 和既有原生库按构建文档复用。

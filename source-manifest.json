@@ -12,17 +12,10 @@
     "app/src/com/prismraw/camera/CameraCatalog.java": "3178905a2a4ccecb16eb73aa495745fc4df3ffde1088ad7da54923c006c416c0",
     "app/src/com/prismraw/camera/CameraEngine.java": "fa35f116525a88ca169f495f76b1d269ed1f086a12c3fc369e4edf6cf61cfd9b",
     "app/src/com/prismraw/camera/CaptureStyles.java": "b4c376ac4b92f0c305937202bc5b0817b94a0d8033b408e955e725557aec55ae",
-    "app/src/com/prismraw/camera/CloudAccount.java": "4c68da8a0be9a276b4c909058505f8b632b3203549cb0171a422170f9552da45",
-    "app/src/com/prismraw/camera/CloudActivity.java": "b3a4e8b7c6ac675c3fdc504103ef191b3daa14182abae77a6d89eeacda946bf3",
-    "app/src/com/prismraw/camera/CloudDngBridge.java": "216a149e9f54a48d3b9a490845c5a0046e5cfcb396fba0cb1c5bec4863c6f553",
-    "app/src/com/prismraw/camera/CloudLoginActivity.java": "c252acb5d2ce9d50c9934432c7070ab014e17f50d059858cf994844dccb2fe31",
-    "app/src/com/prismraw/camera/CloudPack.java": "3edee30b1f8ea07d94e8af316d8296fe20e13a5668ae78ac1d4ecec9f3915507",
-    "app/src/com/prismraw/camera/CloudService.java": "54e78e0f1a0df162fadbfdadbc748c2ffd62e149ed142c645ce3dadbe8f048ea",
-    "app/src/com/prismraw/camera/CloudTransport.java": "8a03b529b74c815daea8ef8574b2a5df12462ea9ab67d280556b5f422c6f2627",
     "app/src/com/prismraw/camera/ColorActivity.java": "51327e79d5159fd3bd2c4923d91b43e846b0e0c2adb09a3eaafcd9a01d1fa69a",
     "app/src/com/prismraw/camera/ColorDng.java": "bcae99b0ce49e6b0a08fb150908eace395bdadcb6c66a64cbfae6dd63f683092",
     "app/src/com/prismraw/camera/ColorMath.java": "503719f7aa975b51cf90ce640dc1692c10cb02514862edd93831bf2dfb02ef44",
-    "app/src/com/prismraw/camera/DevelopQueue.java": "add98d09c0b2917ca542b70fe3f234906b01fc9679c197621adc78babb7cc89d",
+    "app/src/com/prismraw/camera/DevelopQueue.java": "fcc16c451d771a5dad4704d64f5cfd7856270c8c888de266d08ff7434b50fa6b",
     "app/src/com/prismraw/camera/DngColor.java": "e2d9f0874ce412aa6a3dc7e7f083f49d5a4089a8a8d67ffc2c510544dbbd32ed",
     "app/src/com/prismraw/camera/EditorActivity.java": "397198667efe890af3917f36953190866c966e52b62bd63dd6cb501377f446b0",
     "app/src/com/prismraw/camera/EditRecipe.java": "f382d6694f9bda6a9483df2f026772a49b9dbeccf47a1274273ff5f70be61dfa",
@@ -31,7 +24,7 @@
     "app/src/com/prismraw/camera/FilmStocks.java": "9c4fd2d32426271ef93328fcf1fe14f687849e2189e4a99c4785c812dd0a8390",
     "app/src/com/prismraw/camera/FilterLibraryActivity.java": "4af8aa03ba0c4b5bbce0d64ad4966621b813be055774295470270e868409b3e3",
     "app/src/com/prismraw/camera/GalleryActivity.java": "4f09e55c6769f1442ddb4c7c90a3cee9b0dff261d883244bcaa3f3215c89ed11",
-    "app/src/com/prismraw/camera/GalleryGlyph.java": "41c92d8637a1ea1ceaadf2c4768511d444216eb726ab77e3fc479932a8417960",
+    "app/src/com/prismraw/camera/GalleryGlyph.java": "a589088770df023bf327d6a3e49e07b0e3f5cbf4bd7c895cdbbf222b06c922d6",
     "app/src/com/prismraw/camera/GalleryImages.java": "7ddc0af90e8c52fa2c8163d32bd1d6f7b43c6e50fa3f6c72798bae4bab9a91e6",
     "app/src/com/prismraw/camera/GalleryPacking.java": "c0c2c151b5988e8b8c4922087808af7ea94f35a67f81d484d348b2a20a9f17eb",
     "app/src/com/prismraw/camera/GalleryStore.java": "4e9be9ea1a11747bb9464a7a1896a7fdbc95a5d91e5dbed74b501e96255411d2",
@@ -64,7 +57,7 @@
     "app/src/com/prismraw/camera/PortableNpuNative.java": "858286b2e65192b3e9b9ac9f9ab9a5f7abddd286123bc5ac44b79b8a7523c7c6",
     "app/src/com/prismraw/camera/RawDecoder.java": "ca408e8352866e6d1c65d79bcd512d3b221bbfd10ba2e05f61e1f3d0da34f218",
     "app/src/com/prismraw/camera/RawRenderPipeline.java": "91d59c705b80e18eac44b693c0d38a45e84a067b6d1509d1ec00f79e5d5eefc5",
-    "app/src/com/prismraw/camera/RawStore.java": "1fb7e4ad87248fa5af9a773c422e556364b789a679fe7d57527b97efecfe7284",
+    "app/src/com/prismraw/camera/RawStore.java": "1906a7dcae1491a8c39b10d0466844f0595f8792c66388fa9c9dad6bae40a4b6",
     "app/src/com/prismraw/camera/RenderPipeline.java": "a696290a09b08f373c4a9d6dcf4aa2e0a834f26ca21f101bea6cb61228d09c8e",
     "app/src/com/prismraw/camera/SpectralColor.java": "822f022451086db2ac2a2c4a8711510a3724a4698d61b6a268fc9c13e0c24677",
     "app/src/com/prismraw/camera/SupportPanel.java": "52663cf1a9877e03dba1a8a5fca141a8c2b221c6af8643ff45477d934c04427b",
@@ -803,14 +796,6 @@
       "bytes": 207025,
       "sha256": "aceccd877b9a93b455c5aae34b254c8c1a0008615e5db745f72ea543cbc1c7a7"
     },
-    "assets/cloud/leica-M9-landscape.jpg": {
-      "bytes": 3430832,
-      "sha256": "794181781847c129147d60007dfd1c100415bfad76b0b5c1f88c0ca11f43f420"
-    },
-    "assets/cloud/leica-M9-portrait.jpg": {
-      "bytes": 3570563,
-      "sha256": "2e5d0c8728ff2e23024a19ad709456ea98108a7b4be7c47a2b11e998d77f0050"
-    },
     "assets/instant-native-links.json": {
       "bytes": 565,
       "sha256": "6d256a773c5b250d9822861ca6b2c1a0fdc0dc23b23761daea8d5a6c55660af7"
@@ -830,10 +815,6 @@
     "assets/instant-cpu-runtime.tar.gz": {
       "bytes": 41741293,
       "sha256": "eeb3d83b13381777d60b21939585c0112b4d8c150118028a6460020c94524263"
-    },
-    "lib/arm64-v8a/libjcam_clouddng.so": {
-      "bytes": 4034304,
-      "sha256": "68d917979df71d1148a15338511a7c995006c797df3ab0152ff851fbc43533d6"
     },
     "lib/arm64-v8a/libInstantCpuPipeline.so": {
       "bytes": 6722456,
@@ -951,10 +932,5 @@
       "bytes": 2783864,
       "sha256": "7f5c04f84ed0f5c9eb81df3dd66f362509134b8993e1c8fcaf2e3a7fb6257ca0"
     }
-  },
-  "referenceCore": {
-    "path": "third_party/reference-core/corepack.jar",
-    "sha256": "039823e86d46799d14d62b730998f815bcf84f764affe15634e73c85fdeda2de",
-    "scope": "User-provided reference APK Java core dependency used by code27; binary dependency, not claimed as source. Runtime account state is not included."
   }
 }

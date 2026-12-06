@@ -48,8 +48,7 @@ def main():
  for name in ['android_jar','build_tools','jdk_bin','ndk']:
   if getattr(args,name)is None:p.error('Missing --'+name.replace('_','-')+' / JCAM_'+name.upper())
   if not getattr(args,name).exists():p.error('Path does not exist for '+name)
- deps=prepare(args.deps_dir);core=ROOT/spec['referenceCore']['path']
- if digest(core)!=spec['referenceCore']['sha256']:raise ValueError('Reference Java core checksum differs')
+ deps=prepare(args.deps_dir)
  cache=args.out/'tmp';cache.mkdir(exist_ok=True);env=dict(os.environ,TEMP=str(cache.resolve()),TMP=str(cache.resolve()),TMPDIR=str(cache.resolve()),PYTHONDONTWRITEBYTECODE='1')
  flags={'creationflags':0x08000000}if os.name=='nt'else{}
  def exe(folder,name):return folder/(name+'.exe'if os.name=='nt'else name)
@@ -61,11 +60,11 @@ def main():
  for folder,pattern in [(classes,'*.class'),(dex,'*.dex')]:
   folder.mkdir(exist_ok=True)
   for old in folder.rglob(pattern):old.unlink()
- sources=sorted((ROOT/'app/src').rglob('*.java'));cp=os.pathsep.join(map(str,[args.android_jar,core,*deps]))
+ sources=sorted((ROOT/'app/src').rglob('*.java'));cp=os.pathsep.join(map(str,[args.android_jar,*deps]))
  run(exe(args.jdk_bin,'javac'),'-J-Dfile.encoding=UTF-8','-J-Djava.io.tmpdir='+str(cache),'-encoding','UTF-8','-source','8','-target','8','-classpath',cp,'-d',classes,*sources)
  classjar=args.out/'classes.jar';run(exe(args.jdk_bin,'jar'),'cf',classjar,'-C',classes,'.')
  java=[exe(args.jdk_bin,'java'),'-XX:ActiveProcessorCount=2','-Djava.io.tmpdir='+str(cache)]
- run(*java,'-cp',args.build_tools/'lib/d8.jar','com.android.tools.r8.D8','--lib',args.android_jar,'--min-api','29','--output',dex,classjar,core,*deps)
+ run(*java,'-cp',args.build_tools/'lib/d8.jar','com.android.tools.r8.D8','--lib',args.android_jar,'--min-api','29','--output',dex,classjar,*deps)
  run(exe(args.build_tools,'aapt2'),'compile','--dir',ROOT/'app/res','-o',args.out/'res.zip')
  unsigned=args.out/'package-unaligned.apk'
  run(exe(args.build_tools,'aapt2'),'link','-I',args.android_jar,'--manifest',ROOT/'app/AndroidManifest.xml','-o',unsigned,args.out/'res.zip')
@@ -126,6 +125,7 @@ def main():
   for f in sorted(dex.glob('*.dex')):z.write(f,f.name)
   for name in original.namelist():
    if not name.startswith(('assets/','lib/'))or name.endswith('/'):continue
+   if name.startswith('assets/cloud/') or name.endswith('/libjcam_clouddng.so'):continue
    data=original.read(name)
    if name=='assets/m9-runtime.zip':data=m9zip.read_bytes()
    elif name=='assets/jtl-runtime.zip':data=jtl_payload(data)

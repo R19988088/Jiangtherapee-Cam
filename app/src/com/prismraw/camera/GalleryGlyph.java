@@ -10,7 +10,6 @@ final class GalleryGlyph extends View {
   switch(icon){case"heart":case"heart-filled":if(icon.endsWith("filled"))p.setStyle(Paint.Style.FILL);path.moveTo(12,21);path.cubicTo(9,18,2,14,2,8);path.cubicTo(2,2,9,1,12,6);path.cubicTo(15,1,22,2,22,8);path.cubicTo(22,14,15,18,12,21);canvas.drawPath(path,p);break;
   case"share":canvas.drawLine(12,15,12,2,p);path.moveTo(7,7);path.lineTo(12,2);path.lineTo(17,7);canvas.drawPath(path,p);path.reset();path.moveTo(6,10);path.lineTo(3,10);path.lineTo(3,22);path.lineTo(21,22);path.lineTo(21,10);path.lineTo(18,10);canvas.drawPath(path,p);break;
   case"edit":canvas.drawRoundRect(3,5,19,22,2,2,p);canvas.drawLine(8,16,10,11,p);canvas.drawLine(10,11,18,2,p);canvas.drawLine(18,2,22,6,p);canvas.drawLine(22,6,13,14,p);canvas.drawLine(13,14,8,16,p);break;
-  case"cloud":path.moveTo(6,19);path.cubicTo(-1,19,0,10,6,10);path.cubicTo(6,1,19,1,19,10);path.cubicTo(26,10,25,19,19,19);path.close();canvas.drawPath(path,p);canvas.drawLine(12,10,12,22,p);canvas.drawLine(8,18,12,22,p);canvas.drawLine(16,18,12,22,p);break;
   case"search":canvas.drawCircle(10,10,7,p);canvas.drawLine(15,15,21,21,p);break;
   case"albums":canvas.drawRoundRect(3,6,21,22,3,3,p);canvas.drawLine(6,3,18,3,p);canvas.drawLine(8,1,16,1,p);break;
   case"photos":canvas.drawRoundRect(2,3,22,21,3,3,p);canvas.drawCircle(8,8,1.5f,p);path.moveTo(3,18);path.lineTo(9,12);path.lineTo(13,16);path.lineTo(17,11);path.lineTo(22,16);canvas.drawPath(path,p);break;

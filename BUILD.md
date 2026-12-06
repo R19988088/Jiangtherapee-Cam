@@ -10,7 +10,7 @@
 
 本仓库包含 code27 使用的 Android Java 源码、资源和清单，M9 RAW 前后处理 Python/C++ 源码、NPU 图像适配源码，以及实际打包的 JTL Python 模块。
 
-默认构建重编译 Java、资源、共享 RAW 解码适配 `native/base/prism.cpp` 和 `native/m9_lut.cpp`，并打包仓库中可编辑的 M9/JTL Python 文件。共享 RAW 解码适配复用 Prism RAW Android 工作区的原生依赖。模型、Qualcomm SDK、Python 解释器和扩展从对应的公开 APK 复用，逐项 SHA-256 校验。`third_party/reference-core/corepack.jar` 是参考 Java 二进制依赖。
+默认构建重编译 Java、资源、共享 RAW 解码适配 `native/base/prism.cpp` 和 `native/m9_lut.cpp`，并打包仓库中可编辑的 M9/JTL Python 文件。共享 RAW 解码适配复用 Prism RAW Android 工作区的原生依赖。模型、Qualcomm SDK、Python 解释器和扩展从对应的公开 APK 复用，逐项 SHA-256 校验。
 
 ## 工具
 
@@ -60,13 +60,13 @@ python -B build.py --runtime-apk /path/to/JCam-RAW-OffLineM9.apk `
   --keystore /path/to/your.keystore --key-alias your-key
 ```
 
-仓库不包含任何开发者私钥。你自己的签名不能覆盖开发者已有签名包。预编译运行时中的 SDK/模型和 `corepack.jar` 保持各自条款，见 [组件来源](third_party/README.md)。
+仓库不包含任何开发者私钥。你自己的签名不能覆盖开发者已有签名包。预编译运行时中的 SDK 和模型保持各自条款，见 [组件来源](third_party/README.md)。
 
 ## 修改入口
 
 | 目录 | 内容 |
 | --- | --- |
-| `app/src/com/prismraw/camera/` | 相机、图库、滤镜库、JTL/云端入口、账号存储及任务管理 |
+| `app/src/com/prismraw/camera/` | 相机、图库、滤镜库和 JTL 显影任务 |
 | `app/src/org/local/leicainstant/` | 手机一瞬编排与图像准备 |
 | `m9/m9_mobile.py` | RAW 黑白位、CFA、阴影网格、DCP、场景参数与 IPE LUT |
 | `m9/m9/` | 固定版本 OffLineM9 算法和调校数据 |

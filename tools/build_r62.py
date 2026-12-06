@@ -63,7 +63,7 @@ def main():
     dex.mkdir(exist_ok=True)
     for stale in dex.glob("*.dex"):
         stale.unlink()
-    deps = [root / "third_party/reference-core/corepack.jar", *sorted(args.java_deps.glob("*.jar"))]
+    deps = sorted(args.java_deps.glob("*.jar"))
     source_list = tmp / "javac-sources.txt"
     source_list.write_text("".join(f'"{path.as_posix()}"\n' for path in sorted((root / "app/src").rglob("*.java"))),
                            encoding="utf8")
@@ -115,6 +115,8 @@ def main():
         for item in original.infolist():
             if (item.is_dir() or item.filename in entries or item.filename in qnn_replacements
                     or not item.filename.startswith(("assets/", "lib/"))):
+                continue
+            if item.filename.startswith("assets/cloud/") or item.filename.endswith("/libjcam_clouddng.so"):
                 continue
             with original.open(item) as source, target.open(item, "w") as destination:
                 shutil.copyfileobj(source, destination, 1 << 20)
