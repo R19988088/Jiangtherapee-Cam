@@ -49,19 +49,6 @@ def camera_mosaic(plane,pat,colors,black,white,wb,gain,cancelled,peak_plane=None
     np.maximum(result,0,out=result);np.power(result,1/2.2,out=result);np.minimum(result,1,out=result)
     return result,observed
 
-def saturated_cells(plane, pattern, white):
-    rows, cols = np.asarray(plane.shape) // 2
-    clipped = np.ones((rows, cols), dtype=bool)
-    for row, col in np.ndindex(2, 2):
-        sites = plane[row:2*rows:2, col:2*cols:2]
-        np.logical_and(clipped, sites >= white[pattern[row, col]], out=clipped)
-    if not clipped.any():
-        return None
-    mask = np.zeros(plane.shape, dtype=bool)
-    for row, col in np.ndindex(2, 2):
-        mask[row:2*rows:2, col:2*cols:2] = clipped
-    return mask
-
 def crop_and_orient(image, crop, flip):
     left, top, width, height = crop
     if width>0 and height>0 and 0<=left<=image.shape[1]-width and 0<=top<=image.shape[0]-height:
@@ -93,12 +80,7 @@ def read(raw,quick,cancelled,progress=None,quick_edge=640,speed=None,retain=None
     crop=(left-sizes.left_margin,top-sizes.top_margin,width,height)
     flip=int(sizes.flip)
     image=np.ascontiguousarray(crop_and_orient(image,crop,flip))
-    mask=saturated_cells(plane,pat,white)
     highlights.recover(image,wb,observed,cancelled)
-    if mask is not None:
-        # All four measurements are lower bounds. Choose the smallest neutral
-        # value consistent with their sensor white levels in white-balanced space.
-        image[crop_and_orient(mask,crop,flip)]=wb[:3].max()
     if retain:retain(image,matrix)
     return to_working(image,matrix,quick_edge if quick else None,cancelled,inplace=retain is None)
 
