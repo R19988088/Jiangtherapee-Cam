@@ -30,12 +30,13 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private static final int BG=Ui.DARK,PANEL=Ui.SURFACE,TEXT=Ui.FOREGROUND,MUTED=Ui.DIM,ACCENT=0xffe16d63;
     private final InstantExposurePreview instantExposure=new InstantExposurePreview();
     private final InstantPreview.Stats previewLookStats=new InstantPreview.Stats();
-    private SensorManager orientationSensors;private Sensor orientationVector;private final float[] orientationMatrix=new float[9],orientationAngles=new float[3];private float flatReferenceYaw;private int flatReferenceDegrees;private boolean flatReferenceReady;private int deviceDegrees;private CameraEngine engine;
+    private SensorManager orientationSensors;private Sensor orientationVector;private final float[] orientationMatrix=new float[9],orientationAngles=new float[3];private float flatReferenceYaw;private int flatReferenceDegrees;private boolean flatReferenceReady,flatNow;private int deviceDegrees;private CameraEngine engine;
     private final SensorEventListener vectorOrientation=new SensorEventListener(){
         public void onSensorChanged(SensorEvent event){
             if(event.sensor!=orientationVector||event.values.length<4)return;
             SensorManager.getRotationMatrixFromVector(orientationMatrix,event.values);
             boolean flat=Math.abs(orientationMatrix[8])>0.82f;
+            flatNow=flat;
             SensorManager.getOrientation(orientationMatrix,orientationAngles);
             float yaw=(float)Math.toDegrees(orientationAngles[0]);
             if(!flat){flatReferenceYaw=yaw;flatReferenceDegrees=deviceDegrees;flatReferenceReady=true;return;}
@@ -135,7 +136,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             if(n7Installed)n7State=state==null||state.getBoolean("n7Armed")?N7State.ARMED:N7State.IDLE;
             else captureMode=SINGLE_DNG;
         }
-        deviceOrientation=new android.view.OrientationEventListener(this){public void onOrientationChanged(int angle){if(angle<0)return;deviceDegrees=((angle+45)/90*90)%360;if(engine!=null)engine.deviceDegrees=deviceDegrees;}};
+        deviceOrientation=new android.view.OrientationEventListener(this){public void onOrientationChanged(int angle){if(angle<0||flatNow)return;deviceDegrees=((angle+45)/90*90)%360;if(engine!=null)engine.deviceDegrees=deviceDegrees;}};
         orientationSensors=(SensorManager)getSystemService(SENSOR_SERVICE);
         if(orientationSensors!=null){
             orientationVector=orientationSensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
