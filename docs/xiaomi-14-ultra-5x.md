@@ -2,6 +2,16 @@
 
 基线：`v7.3.0`（e26d504）。只改四处 Java，外加一个打包脚本。
 
+## 底座版本（不要混用）
+
+- 仓库 `main` 在本次提交前的 `e26d504` 就是官方 v7.3.0 的发布提交；自编 dex 与
+  `JCam-V7.3.apk` 中 572 个 `com.prismraw.camera.*` 类一一对应。
+- 打包必须用官方 `JCam-V7.3.apk`（versionCode 38 / versionName 7.3.0，
+  SHA-256 `2ab5ff562286b7c50a1cb9812960c06dd09dbee5d204dbd324e989287aad261a`）。
+  它的 assets 414.2 MB、lib 341.0 MB，是色彩/降噪/显影正确的那一套；
+  此前 367 MB 的开发包用的是 0.14 测试版（code27）的 assets/libs，颜色会偏，已废弃。
+- `build_dev.py` 会校验底座 SHA-256，不匹配直接退出。
+
 ## 改动
 
 1. `CameraCatalog.discover()`

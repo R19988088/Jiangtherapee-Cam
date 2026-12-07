@@ -9,8 +9,19 @@ BT = SDK / "build-tools/35.0.0"
 AJAR = SDK / "platforms/android-35/android.jar"
 JAVA_HOME = Path("/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home")
 DONOR = Path.home() / "Downloads/JCam-V7.3.apk"
+DONOR_SHA256 = "2ab5ff562286b7c50a1cb9812960c06dd09dbee5d204dbd324e989287aad261a"  # official v7.3.0
 OUT = Path("/Users/ddd/Documents/ai/cam-J/jcam-mod")
 BUILD = OUT / "build"
+
+
+def verify_donor():
+    import hashlib
+    if not DONOR.is_file():
+        raise SystemExit(f"missing donor {DONOR}; download the official JCam-V7.3.apk")
+    digest = hashlib.sha256(DONOR.read_bytes()).hexdigest()
+    if digest != DONOR_SHA256:
+        raise SystemExit(f"donor is not the official v7.3.0 build (sha256 {digest})")
+    return digest
 
 env = dict(os.environ, JAVA_HOME=str(JAVA_HOME), PATH=f"{JAVA_HOME}/bin:{BT}:{os.environ['PATH']}")
 
@@ -43,6 +54,7 @@ def patch_jsr_runtime(data):
 
 
 def main():
+    verify_donor()
     BUILD.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     classes, dex = BUILD / "classes", BUILD / "dex"
