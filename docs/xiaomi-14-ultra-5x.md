@@ -60,3 +60,17 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
 `FilterLibraryActivity` 时 `InstantNpuRuntime.<clinit>` 抛 `NoClassDefFoundError` 闪退。
 `build_dev.py` 的 d8 现在把 `litert.jar`、`litert-api.jar`、`qnn-litert-delegate.jar`
 作为 program inputs 一起 dex，复现路径（开 N7 → 开滤镜库 → 关 N7）不再崩溃。
+
+## 16 KB 页对齐
+
+- 打包的 zipalign 从 `-p 4` 改为 `-P 16`，`zipalign -c -P 16 4` 校验通过。
+- 机器本身页大小是 4096，系统弹的「16 KB 对齐」提示只是兼容性预告，不影响运行；
+  官方 V7.3 里仍有 26 个上游 .so（libjtlmod0xx、libfreetype 等）ELF 段对齐是 0x1000，
+  要彻底消掉只能重编这些库，没必要。弹窗点「不再显示」即可。
+
+## JSR-SF 菜单可选性
+
+- 原菜单用运行时 `engine.jsrSfAvailable` 判断，切镜头/重连窗口期该值为 false，
+  `JSR-SF 连拍` 会被灰掉；现在改为按镜头静态能力 `CameraCatalog.supportsBurst()` 判断，
+  5×（camera 5，MANUAL_SENSOR/BURST/RAW 4096×3072）也能选中。
+- 实测：5 帧 JSR-SF 融合成功，产出 `JCam_JSR_SF_20261207_114929_472_2x.dng`（10 槽补齐逻辑生效）。

@@ -682,11 +682,11 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         LinearLayout items=Ui.column(this);items.setPadding(dp(8),dp(8),dp(8),dp(8));
         PopupWindow popup=new PopupWindow(items,dp(208),-2,true);
         popup.setBackgroundDrawable(shape(0xff272825,18));popup.setElevation(dp(8));popup.setOutsideTouchable(true);
-        boolean burstWithDefault=engine!=null && !engine.lenses.isEmpty() && sensorOutput!=CameraCatalog.Output.DEFAULT
+        boolean burstCapable=engine!=null && !engine.lenses.isEmpty()
                 && CameraCatalog.supportsBurst(engine.lenses.get(selectedIndex));
-        boolean n7Supported=n7Installed && engine!=null && (engine.jsrSfAvailable || burstWithDefault);
-        boolean jsrSfSupported=engine!=null && (engine.jsrSfAvailable || burstWithDefault);
-        boolean superRawSupported=superRawQa && engine!=null && (engine.vivoHdrAvailable || burstWithDefault);
+        boolean n7Supported=n7Installed && engine!=null && (engine.jsrSfAvailable || burstCapable);
+        boolean jsrSfSupported=engine!=null && (engine.jsrSfAvailable || burstCapable);
+        boolean superRawSupported=superRawQa && engine!=null && engine.vivoHdrAvailable;
         int[] modes=superRawQa?new int[]{SINGLE_DNG,JSR_SF,N7,SUPER_RAW}:new int[]{SINGLE_DNG,JSR_SF,N7};
         for(int mode:modes){
             boolean active=captureMode==mode;

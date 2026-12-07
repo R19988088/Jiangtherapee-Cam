@@ -103,7 +103,7 @@ def main():
 
     print("[5/5] zipalign + sign")
     aligned = BUILD / "aligned.apk"
-    run(BT / "zipalign", "-f", "-p", "4", final, aligned)
+    run(BT / "zipalign", "-f", "-P", "16", "4", final, aligned)
     out = OUT / "JCam-7.3.0-dev.apk"
     run(BT / "apksigner", "sign", "--ks", Path.home() / ".android/debug.keystore",
         "--ks-pass", "pass:android", "--key-pass", "pass:android",
