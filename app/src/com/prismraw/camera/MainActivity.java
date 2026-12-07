@@ -37,7 +37,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private int focusTapVersion;
     private int currentIso=100,requestedIso=100;private long currentTime=10000000,requestedTime=10000000;private float currentFocus;private int evIndex;
     private static final String SINGLE_DNG_LABEL="单帧 DNG";
-    private static final String JSR_SF_LABEL="JSR-SF 连拍 · 5 张";
+    private static final String JSR_SF_LABEL="JSR-SF 连拍";
     private static final String N7_LABEL="JSR N7";
     private static final String N7_PLATFORM_NOTICE_SHOWN="n7PlatformNoticeShown";
     private static final String SUPER_RAW_LABEL="SuperRAW";
@@ -72,6 +72,9 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private int n7Captured;
     private Button n7Bar;
     private ClipDrawable n7Fill;
+    private LinearLayout frameDock;
+    private TextView frameCountText, frameHeader;
+    private int sfFrames = 5, n7Frames = 20;
     private boolean n7Installed;
     private N7Htp.Fallback n7FallbackEvent, n7AcknowledgedFallback;
     private AlertDialog n7PlatformNotice;
@@ -102,6 +105,9 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             captureMode=availableMode(requested,superRawQa)?requested:SINGLE_DNG;
         }
         n7Installed=N7Job.available(this);
+        sfFrames=Math.max(2,Math.min(10,preferences.getInt("jsrSfFrames",5)));
+        n7Frames=Math.max(2,Math.min(20,preferences.getInt("n7Frames",20)));
+        JsrSfBurst.configure(sfFrames,n7Frames);
         if(captureMode==N7){
             if(n7Installed)n7State=state==null||state.getBoolean("n7Armed")?N7State.ARMED:N7State.IDLE;
             else captureMode=SINGLE_DNG;
@@ -152,6 +158,40 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         observed=text("",11,TEXT);observed.setPadding(dp(12),0,0,0);readings.addView(observed);
         FrameLayout.LayoutParams readingsSize=new FrameLayout.LayoutParams(-2,dp(26),Gravity.TOP|Gravity.START);
         readingsSize.setMargins(dp(12),dp(10),dp(10),0);finder.addView(readings,readingsSize);
+        int quarter=(int)(getResources().getDisplayMetrics().widthPixels*.25f);
+        frameDock=Ui.column(this);
+        frameDock.setBackground(shape(0xd2171816,14));
+        frameDock.setPadding(dp(3),dp(3),dp(3),dp(3));
+        frameHeader=text("N7",10,MUTED);
+        frameHeader.setGravity(Gravity.CENTER);frameHeader.setLetterSpacing(.12f);
+        frameHeader.setClickable(true);frameHeader.setFocusable(true);
+        frameHeader.setBackground(Ui.ripple(this,0x22ffffff,10));
+        frameHeader.setOnClickListener(v->{if(n7Installed&&engine!=null&&captureMode!=N7)chooseMode(N7);});
+        frameHeader.setContentDescription("N7 连拍，轻触切换");
+        frameDock.addView(frameHeader,new LinearLayout.LayoutParams(-1,dp(16)));
+        LinearLayout stepper=row();
+        TextView minus=text("−",22,TEXT);minus.setGravity(Gravity.CENTER);
+        TextView plus=text("+",22,TEXT);plus.setGravity(Gravity.CENTER);
+        for(TextView key:new TextView[]{minus,plus}){
+            key.setClickable(true);key.setFocusable(true);
+            key.setBackground(Ui.ripple(this,0x33ffffff,10));
+        }
+        minus.setContentDescription("减少连拍帧数");plus.setContentDescription("增加连拍帧数");
+        minus.setOnClickListener(v->stepFrames(-1));plus.setOnClickListener(v->stepFrames(1));
+        frameCountText=text("5",17,ACCENT);frameCountText.setGravity(Gravity.CENTER);
+        frameCountText.setContentDescription("当前连拍帧数");
+        LinearLayout.LayoutParams minusSize=new LinearLayout.LayoutParams(0,dp(34),1);
+        minusSize.setMargins(dp(1),0,dp(1),0);
+        LinearLayout.LayoutParams plusSize=new LinearLayout.LayoutParams(0,dp(34),1);
+        plusSize.setMargins(dp(1),0,dp(1),0);
+        stepper.addView(minus,minusSize);
+        stepper.addView(frameCountText,new LinearLayout.LayoutParams(0,dp(34),2));
+        stepper.addView(plus,plusSize);
+        frameDock.addView(stepper,new LinearLayout.LayoutParams(-1,dp(34)));
+        FrameLayout.LayoutParams dockSize=new FrameLayout.LayoutParams(quarter,dp(56),Gravity.TOP|Gravity.START);
+        dockSize.setMargins(dp(12),dp(42),0,0);
+        finder.addView(frameDock,dockSize);
+        refreshFrameDock();
         preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){startCamera();}public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){transformPreview();}public boolean onSurfaceTextureDestroyed(SurfaceTexture t){if(engine!=null)engine.close();cameraReady=false;return true;}public void onSurfaceTextureUpdated(SurfaceTexture t){instantPerf.frame(instantProcessing);previewLookStats.frame();if(previewAudit!=null){long now=System.nanoTime();if(lastPreviewAudit!=0&&previewAuditCount<previewAudit.length)previewAudit[previewAuditCount++]=(now-lastPreviewAudit)/1e6;lastPreviewAudit=now;}}});
         preview.setOnTouchListener(this::touchPreview);
         preview.setOnClickListener(v->{
@@ -504,7 +544,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         shutter.setEnabled(cameraReady && !capturing);
         shutter.setAlpha(shutter.isEnabled() ? 1f : .4f);
         shutter.setContentDescription(captureMode==SUPER_RAW?"拍摄 SuperRAW":
-                captureMode==JSR_SF?"拍摄 JSR-SF 5 帧连拍":
+                captureMode==JSR_SF?"拍摄 JSR-SF "+sfFrames+" 帧连拍":
                 armed?"JSR N7 连拍并合成":"拍摄并保存原始 DNG");
         n7Bar.setVisibility(captureMode == N7 ? View.VISIBLE : View.GONE);
         n7Bar.setEnabled(cameraReady && canArm && !capturing && !processing);
@@ -754,16 +794,35 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         n7PlatformNotice.show();
         preferences.edit().putBoolean(N7_PLATFORM_NOTICE_SHOWN, true).apply();
     }
-    private static String captureModeLabel(int mode){
+    private String captureModeLabel(int mode){
         if(mode==N7)return N7_LABEL;
-        if(mode==JSR_SF)return JSR_SF_LABEL;
+        if(mode==JSR_SF)return JSR_SF_LABEL+" · "+sfFrames+" 张";
         return mode==SUPER_RAW?SUPER_RAW_LABEL:SINGLE_DNG_LABEL;
     }
     private void updateMode(){
         String label=captureModeLabel(captureMode);
         rawKey.setText(label+"  ▾");
         rawKey.setContentDescription("采集模式，当前"+label);
+        refreshFrameDock();
         refreshCaptureControls();
+    }
+    private void stepFrames(int delta){
+        if(jsrBusy||n7State==N7State.CAPTURING||n7State==N7State.PROCESSING)return;
+        if(captureMode==JSR_SF) sfFrames=Math.max(2,Math.min(10,sfFrames+delta));
+        else n7Frames=Math.max(2,Math.min(20,n7Frames+delta));
+        JsrSfBurst.configure(sfFrames,n7Frames);
+        getSharedPreferences("preferences",0).edit()
+                .putInt("jsrSfFrames",sfFrames).putInt("n7Frames",n7Frames).apply();
+        updateMode();
+    }
+    private void refreshFrameDock(){
+        if(frameDock==null)return;
+        boolean n7=captureMode!=JSR_SF;
+        int value=n7?n7Frames:sfFrames;
+        frameHeader.setText(n7?"N7":"JSR-SF");
+        frameHeader.setAlpha(captureMode==N7?1f:.6f);
+        frameCountText.setText(String.valueOf(value));
+        frameCountText.setContentDescription((n7?"N7":"JSR-SF")+" 连拍 "+value+" 帧");
     }
     private void setDrawer(boolean open){
         controlDrawer.setVisibility(open?View.VISIBLE:View.GONE);

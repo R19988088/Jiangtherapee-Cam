@@ -74,7 +74,8 @@ def main():
 
     print("[2/5] d8")
     run(BT / "d8", "--lib", AJAR, "--min-api", "29", "--output", dex,
-        *(str(p) for p in classes.rglob("*.class")))
+        *(str(p) for p in classes.rglob("*.class")),
+        *(str(j) for j in jars))
 
     print("[3/5] aapt2")
     run(BT / "aapt2", "compile", "--dir", ROOT / "app/res", "-o", BUILD / "res.zip")

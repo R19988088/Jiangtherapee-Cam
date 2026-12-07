@@ -40,3 +40,23 @@
 - 镜头条：`12 mm / 23 mm / 74 mm / 117 mm / 前置 1`。
 - 117 mm 出片：4096×3072 DNG，EXIF `FocalLength 19.4 mm`、`FocalLengthIn35mmFilm 120`、`F2.5`。
 - 5 帧连拍：快门连拍 5 张，融合走 10 槽补齐。
+
+## N7 是什么
+
+N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered EMA 5600`）：
+连拍一簇 RAW（默认 20 帧）→ 帧筛选/配准 → 在高通 NPU（QNN TFLite delegate）上做去噪与去马赛克
+→ 输出 2× 线性 DNG + JPEG。Java 层是 `N7Job`、`N7Htp`、`N7LiteRt`、`N7Sharpness`。
+
+## 左上角 N7 帧数控件
+
+- 固定在取景框左上角，宽度为屏幕 1/4；标题 `N7`，下面 `− / 数字 / +` 三个可点块。
+- 点标题切换/进入 N7 模式；`+`/`−` 调整帧数，N7 范围 2–20，JSR-SF 范围 2–10，写回
+  `preferences`（`n7Frames` / `jsrSfFrames`），下次启动保留；拍摄/合成期间禁用。
+- N7 帧数直接决定 `JsrSfBurst.N7_FRAME_COUNT`；JSR-SF 仍按 10 槽补齐逻辑融合。
+
+## 滤镜库闪退修复
+
+开发包之前没有把 `com.qualcomm.qti.QnnDelegate` 打进 `classes.dex`，进入
+`FilterLibraryActivity` 时 `InstantNpuRuntime.<clinit>` 抛 `NoClassDefFoundError` 闪退。
+`build_dev.py` 的 d8 现在把 `litert.jar`、`litert-api.jar`、`qnn-litert-delegate.jar`
+作为 program inputs 一起 dex，复现路径（开 N7 → 开滤镜库 → 关 N7）不再崩溃。
