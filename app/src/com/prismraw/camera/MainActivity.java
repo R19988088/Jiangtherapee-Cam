@@ -38,7 +38,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private int currentIso=100,requestedIso=100;private long currentTime=10000000,requestedTime=10000000;private float currentFocus;private int evIndex;
     private static final String SINGLE_DNG_LABEL="单帧 DNG";
     private static final String JSR_SF_LABEL="JSR-SF 连拍";
-    private static final String N7_LABEL="JSR N7";
+    private static final String N7_LABEL="N7";
     private static final String N7_PLATFORM_NOTICE_SHOWN="n7PlatformNoticeShown";
     private static final String SUPER_RAW_LABEL="SuperRAW";
     private final BroadcastReceiver hdrFinished=new BroadcastReceiver(){
@@ -73,7 +73,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private Button n7Bar;
     private ClipDrawable n7Fill;
     private LinearLayout frameDock;
-    private TextView frameCountText, frameHeader;
+    private TextView frameCountText, frameHeader, n7JpgButton;
     private int sfFrames = 10, n7Frames = 8;
     private boolean n7Installed;
     private N7Htp.Fallback n7FallbackEvent, n7AcknowledgedFallback;
@@ -102,6 +102,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         captureMode=sessionMode(state,superRawQa);
         if(state==null&&getIntent().hasExtra("captureMode")){
             int requested=getIntent().getIntExtra("captureMode",SINGLE_DNG);
+            if(requested==JSR_SF)requested=N7;
             captureMode=availableMode(requested,superRawQa)?requested:SINGLE_DNG;
         }
         n7Installed=N7Job.available(this);
@@ -116,10 +117,11 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     static int sessionMode(Bundle state,boolean superRawQa){
         int initial=superRawQa?SUPER_RAW:N7;
         int mode=state==null?initial:state.getInt("sessionMode",initial);
+        if(mode==JSR_SF)mode=N7;
         return availableMode(mode,superRawQa)?mode:SINGLE_DNG;
     }
     private static boolean availableMode(int mode,boolean superRawQa) {
-        return mode==SINGLE_DNG||mode==JSR_SF||mode==N7||(mode==SUPER_RAW&&superRawQa);
+        return mode==SINGLE_DNG||mode==N7||(mode==SUPER_RAW&&superRawQa);
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("sessionMode",captureMode);state.putBoolean("n7Armed",n7State==N7State.ARMED);}
     private TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextColor(color);v.setTextSize(size);v.setGravity(Gravity.CENTER_VERTICAL);v.setFontFeatureSettings("tnum");return v;}
@@ -168,7 +170,15 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         frameHeader.setBackground(Ui.ripple(this,0x22ffffff,10));
         frameHeader.setOnClickListener(v->{if(n7Installed&&engine!=null&&captureMode!=N7)chooseMode(N7);});
         frameHeader.setContentDescription("N7 连拍，轻触切换");
-        frameDock.addView(frameHeader,new LinearLayout.LayoutParams(-1,dp(16)));
+        LinearLayout frameHead=row();
+        frameHead.addView(frameHeader,new LinearLayout.LayoutParams(0,dp(16),1));
+        n7JpgButton=text("JPG",9,ACCENT);n7JpgButton.setGravity(Gravity.CENTER);
+        n7JpgButton.setLetterSpacing(.08f);n7JpgButton.setClickable(true);n7JpgButton.setFocusable(true);
+        n7JpgButton.setBackground(Ui.ripple(this,0x33ffffff,8));
+        n7JpgButton.setOnClickListener(v->showN7JpegTone());
+        n7JpgButton.setContentDescription("JPG 合成调节");
+        frameHead.addView(n7JpgButton,new LinearLayout.LayoutParams(dp(34),dp(16)));
+        frameDock.addView(frameHead,new LinearLayout.LayoutParams(-1,dp(16)));
         LinearLayout stepper=row();
         TextView minus=text("−",22,TEXT);minus.setGravity(Gravity.CENTER);
         TextView plus=text("+",22,TEXT);plus.setGravity(Gravity.CENTER);
@@ -685,9 +695,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         boolean burstCapable=engine!=null && !engine.lenses.isEmpty()
                 && CameraCatalog.supportsBurst(engine.lenses.get(selectedIndex));
         boolean n7Supported=n7Installed && engine!=null && (engine.jsrSfAvailable || burstCapable);
-        boolean jsrSfSupported=engine!=null && (engine.jsrSfAvailable || burstCapable);
         boolean superRawSupported=superRawQa && engine!=null && engine.vivoHdrAvailable;
-        int[] modes=superRawQa?new int[]{SINGLE_DNG,JSR_SF,N7,SUPER_RAW}:new int[]{SINGLE_DNG,JSR_SF,N7};
+        int[] modes=superRawQa?new int[]{SINGLE_DNG,N7,SUPER_RAW}:new int[]{SINGLE_DNG,N7};
         for(int mode:modes){
             boolean active=captureMode==mode;
             String label=captureModeLabel(mode);
@@ -697,7 +706,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             });
             key.setTag("pipeline_"+mode);key.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             key.setSelected(active);key.setPadding(dp(12),0,dp(12),0);
-            key.setEnabled(mode==SINGLE_DNG || active || (mode==JSR_SF?jsrSfSupported:(mode==N7?n7Supported:superRawSupported)));
+            key.setEnabled(mode==SINGLE_DNG || active || (mode==N7?n7Supported:superRawSupported));
             key.setBackground(Ui.ripple(this,active?0xff44453f:0xff272825,10));
             items.addView(key,new LinearLayout.LayoutParams(-1,dp(48)));
         }
@@ -705,6 +714,50 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             items.addView(button("传感器输出",v->{popup.dismiss();showSensorOutputs();}),new LinearLayout.LayoutParams(-1,dp(48)));
         }
         popup.showAsDropDown(rawKey,0,dp(4));
+    }
+    private void showN7JpegTone(){
+        SharedPreferences preferences=getSharedPreferences("preferences",0);
+        int[] tone=JpegTone.read(preferences),nr=JpegDenoise.read(preferences);
+        int[] values={tone[0],tone[1],tone[2],nr[0],nr[1]};
+        LinearLayout body=Ui.column(this);body.setPadding(dp(22),dp(6),dp(22),dp(2));
+        TextView note=text("合成完成后、JPEG 编码前的处理。单帧和 N7 共用，无滤镜也生效。对比/高光/阴影为色调，彩色/亮度降噪 0 为关闭。",11,MUTED);
+        note.setPadding(0,0,0,dp(8));body.addView(note,new LinearLayout.LayoutParams(-1,-2));
+        String[] names={"对比","高光","阴影","彩色降噪","亮度降噪"};
+        int[] maxima={200,200,200,100,100},offsets={100,100,100,0,0};
+        SeekBar[] bars=new SeekBar[values.length];TextView[] readouts=new TextView[values.length];
+        for(int i=0;i<values.length;i++){
+            LinearLayout head=row();
+            TextView name=text(names[i],13,TEXT);head.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            readouts[i]=text(String.valueOf(values[i]),13,ACCENT);readouts[i].setGravity(Gravity.END);
+            head.addView(readouts[i],new LinearLayout.LayoutParams(dp(48),-2));
+            body.addView(head,new LinearLayout.LayoutParams(-1,dp(26)));
+            SeekBar bar=new SeekBar(this);bars[i]=bar;bar.setMax(maxima[i]);bar.setProgress(values[i]+offsets[i]);
+            final int slot=i;
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar seek,int progress,boolean fromUser){
+                    values[slot]=progress-offsets[slot];readouts[slot].setText(String.valueOf(values[slot]));
+                }
+                public void onStartTrackingTouch(SeekBar seek){}
+                public void onStopTrackingTouch(SeekBar seek){}
+            });
+            body.addView(bar,new LinearLayout.LayoutParams(-1,dp(34)));
+        }
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("JPG 合成").setView(body)
+                .setPositiveButton("应用",(d,w)->saveN7JpegTone(values[0],values[1],values[2],values[3],values[4]))
+                .setNeutralButton("归零",(d,w)->saveN7JpegTone(0,0,0,0,0))
+                .setNegativeButton("取消",null).create();
+        dialog.setOnShowListener(d->{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(MUTED);
+        });
+        dialog.show();
+    }
+    private void saveN7JpegTone(int contrast,int highlights,int shadows,int colorNr,int lumaNr){
+        SharedPreferences preferences=getSharedPreferences("preferences",0);
+        JpegTone.save(preferences,contrast,highlights,shadows);
+        JpegDenoise.save(preferences,colorNr,lumaNr);
+        Toast.makeText(this,"JPG  "+JpegTone.clamp(contrast)+" / "+JpegTone.clamp(highlights)+" / "+JpegTone.clamp(shadows)
+                +"  降噪 "+JpegDenoise.clamp(colorNr)+" / "+JpegDenoise.clamp(lumaNr),Toast.LENGTH_SHORT).show();
     }
     private void showSensorOutputs(){
         CameraEngine.Lens selected=engine.lenses.get(selectedIndex);
@@ -823,6 +876,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         int value=n7Frames;
         frameHeader.setText(n7?"N7":"JSR-SF");
         frameHeader.setAlpha(captureMode==N7?1f:.6f);
+        n7JpgButton.setVisibility(View.VISIBLE);
         frameCountText.setText(String.valueOf(value));
         frameCountText.setContentDescription((n7?"N7":"JSR-SF")+" 连拍 "+value+" 帧");
     }

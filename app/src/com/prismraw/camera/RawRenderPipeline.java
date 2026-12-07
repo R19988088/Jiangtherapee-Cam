@@ -82,6 +82,10 @@ final class RawRenderPipeline implements RenderPipeline {
     boolean rotated=flip==5||flip==6;
     bitmap=Bitmap.createBitmap(rotated?h:w,rotated?w:h,Bitmap.Config.ARGB_8888);
     renderEv=NativeRaw.renderCapture(raw,bitmap,DngColor.cameraToSrgb(metadata,r),autoEv);
+    int[] tone=JpegTone.read(context.getSharedPreferences("preferences",0));
+    int[] denoise=JpegDenoise.read(context.getSharedPreferences("preferences",0));
+    JpegDenoise.apply(bitmap,denoise[0],denoise[1]);
+    JpegTone.apply(bitmap,tone[0],tone[1],tone[2]);
    }else bitmap=render(r,true,lifecycle);
    temp=File.createTempFile("jcam-export-",".jpg",context.getCacheDir());
    try(OutputStream out=new BufferedOutputStream(new FileOutputStream(temp))) {

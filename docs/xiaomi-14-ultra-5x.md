@@ -110,3 +110,14 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
   `stage` 的图片会画到状态栏下面。
 - `GalleryViewerActivity` 在 `stage` 之上加了一条黑色 `statusScrim`，高度取
   `systemBars().top`，把状态栏区域盖住；底部和左右 inset 逻辑不变。
+
+## JSR-SF 屏蔽与 JPG 合成调节
+
+- 采集模式菜单只保留单帧 DNG、N7（以及 SuperRAW），`availableMode()` 不再接受 JSR-SF；
+  旧会话或 Intent 里的 JSR-SF 会回落到 N7。JSR-SF 代码仍保留，方便以后重新启用。
+- N7 dock 右上角的 `JPG` 打开「JPG 合成」：对比、高光、阴影、彩色降噪、亮度降噪五项。
+- 单帧（包括「无滤镜」）和 N7 共用同一组参数；单帧在 `RawRenderPipeline` 的
+  `renderCapture` 之后处理，N7 在 `N7Job` 的 native 预览位图之后处理。
+- 降噪是 3×3 可分离的 Y/CbCr 近似：彩色降噪只模糊 R-G / B-G，亮度降噪只模糊 G，
+  并按局部差值做边缘保护；0 表示关闭，不增加处理时间。
+- 默认值：对比 -10、高光 -15、阴影 +10、彩色降噪 0、亮度降噪 0；「归零」把五项全部设为 0。

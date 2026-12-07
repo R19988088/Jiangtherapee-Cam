@@ -1,6 +1,7 @@
 package com.prismraw.camera;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.hardware.camera2.CameraCharacteristics;
@@ -118,6 +119,13 @@ final class N7Job {
                 new File(job, i+".u16").delete();
             }
             long previewStart = SystemClock.elapsedRealtime();
+            SharedPreferences tonePrefs = context.getSharedPreferences("preferences", 0);
+            int[] jpegTone = JpegTone.read(tonePrefs);
+            int[] jpegDenoise = JpegDenoise.read(tonePrefs);
+            int jpegContrast = jpegTone[0], jpegHighlights = jpegTone[1], jpegShadows = jpegTone[2];
+            int jpegColorNr = jpegDenoise[0], jpegLumaNr = jpegDenoise[1];
+            JpegDenoise.apply(bitmap, jpegColorNr, jpegLumaNr);
+            JpegTone.apply(bitmap, jpegContrast, jpegHighlights, jpegShadows);
             writeDngPreview(job, bitmap, flip);
             long previewMs = SystemClock.elapsedRealtime() - previewStart;
             File encoded = new File(job, "encoded.jpg");
@@ -155,6 +163,9 @@ final class N7Job {
                 .put("inputMs", inputMs).put("acceleratorSetupMs", acceleratorMs).put("jpegMs", jpegMs)
                 .put("dngFinalizeMs", dngWaitMs).put("dngBytes", dng.length())
                 .put("previewExposureScale", batch.n7PreviewExposureScale)
+                .put("jpegContrast", jpegContrast).put("jpegHighlights", jpegHighlights)
+                .put("jpegShadows", jpegShadows).put("jpegColorNr", jpegColorNr)
+                .put("jpegLumaNr", jpegLumaNr)
                 .put("publishMs", SystemClock.elapsedRealtime() - publishStart)
                 .put("processingMs", SystemClock.elapsedRealtime() - started)
                 .put("networkBackend", htp.backend()).put("weights", WEIGHTS)
