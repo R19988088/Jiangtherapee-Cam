@@ -10,6 +10,10 @@ import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.hardware.camera2.CameraCharacteristics;
 import android.net.Uri;
 import android.os.*;
@@ -26,7 +30,23 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private static final int BG=Ui.DARK,PANEL=Ui.SURFACE,TEXT=Ui.FOREGROUND,MUTED=Ui.DIM,ACCENT=0xffe16d63;
     private final InstantExposurePreview instantExposure=new InstantExposurePreview();
     private final InstantPreview.Stats previewLookStats=new InstantPreview.Stats();
-    private android.view.OrientationEventListener deviceOrientation;private int deviceDegrees;private CameraEngine engine;private CameraEngine.Lens lens;private TextureView preview;private GridViewfinder grid;
+    private SensorManager orientationSensors;private Sensor orientationVector;private final float[] orientationMatrix=new float[9],orientationAngles=new float[3];private float flatReferenceYaw;private int flatReferenceDegrees;private boolean flatReferenceReady;private int deviceDegrees;private CameraEngine engine;
+    private final SensorEventListener vectorOrientation=new SensorEventListener(){
+        public void onSensorChanged(SensorEvent event){
+            if(event.sensor!=orientationVector||event.values.length<4)return;
+            SensorManager.getRotationMatrixFromVector(orientationMatrix,event.values);
+            boolean flat=Math.abs(orientationMatrix[8])>0.82f;
+            SensorManager.getOrientation(orientationMatrix,orientationAngles);
+            float yaw=(float)Math.toDegrees(orientationAngles[0]);
+            if(!flat){flatReferenceYaw=yaw;flatReferenceDegrees=deviceDegrees;flatReferenceReady=true;return;}
+            if(!flatReferenceReady){flatReferenceYaw=yaw;flatReferenceDegrees=deviceDegrees;flatReferenceReady=true;return;}
+            float delta=shortestAngle(yaw-flatReferenceYaw);
+            deviceDegrees=normalizedOrientation(flatReferenceDegrees+Math.round(delta/90f)*90);
+            if(engine!=null)engine.deviceDegrees=deviceDegrees;
+        }
+        public void onAccuracyChanged(Sensor sensor,int accuracy){}
+    };
+    private android.view.OrientationEventListener deviceOrientation;private CameraEngine.Lens lens;private TextureView preview;private GridViewfinder grid;
     private FrameLayout finderStage,finder;
     private Size rawSize;
     private CameraCatalog.Output sensorOutput=CameraCatalog.Output.DEFAULT;
@@ -81,6 +101,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private AlertDialog n7FallbackDialog;
     private TextView n7FallbackDetails;
     private String n7DiagnosticReport;
+    private static float shortestAngle(float degrees){while(degrees>180f)degrees-=360f;while(degrees<-180f)degrees+=360f;return degrees;}
+    private static int normalizedOrientation(int degrees){return (degrees%360+360)%360;}
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private final Handler instantMain=new Handler(Looper.getMainLooper());
     private String lastInstantResult="";
@@ -113,7 +135,13 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             if(n7Installed)n7State=state==null||state.getBoolean("n7Armed")?N7State.ARMED:N7State.IDLE;
             else captureMode=SINGLE_DNG;
         }
-        deviceOrientation=new android.view.OrientationEventListener(this){public void onOrientationChanged(int angle){if(angle<0)return;deviceDegrees=((angle+45)/90*90)%360;if(engine!=null)engine.deviceDegrees=deviceDegrees;}};getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);buildUi();}
+        deviceOrientation=new android.view.OrientationEventListener(this){public void onOrientationChanged(int angle){if(angle<0)return;deviceDegrees=((angle+45)/90*90)%360;if(engine!=null)engine.deviceDegrees=deviceDegrees;}};
+        orientationSensors=(SensorManager)getSystemService(SENSOR_SERVICE);
+        if(orientationSensors!=null){
+            orientationVector=orientationSensors.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+            if(orientationVector==null)orientationVector=orientationSensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        }
+        getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);buildUi();}
     static int sessionMode(Bundle state,boolean superRawQa){
         int initial=superRawQa?SUPER_RAW:N7;
         int mode=state==null?initial:state.getInt("sessionMode",initial);
@@ -274,8 +302,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         status=text("等待相机权限",11,TEXT);status.setGravity(Gravity.CENTER);status.setBackgroundColor(0x78171816);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);dock.addView(status,new LinearLayout.LayoutParams(-1,dp(26)));
     }
-    @Override protected void onResume(){super.onResume();if(deviceOrientation!=null&&deviceOrientation.canDetectOrientation())deviceOrientation.enable();resumed=true;showN7Fallback();lastInstantResult=InstantService.prefs(this).getString("result","");instantPerf.reset(captureMode);instantMain.post(instantPoll);HdrRenderService.listen(this,hdrFinished);showRenderError();refreshThumbnail();updateMode();grid.shown=getSharedPreferences("preferences",0).getBoolean("grid",true);grid.invalidate();gridKey.setSelected(grid.shown);gridKey.setAlpha(grid.shown?1f:.65f);if(getSharedPreferences("preferences",0).getBoolean("keepScreen",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},41);else startCamera();}
-    @Override protected void onPause(){instantExposure.stop();if(deviceOrientation!=null)deviceOrientation.disable();previewLookStats.stop(this);previewStyle=-1;unregisterReceiver(hdrFinished);resumed=false;hideN7Fallback();clearFocusMark();instantPerf.save(getApplicationContext());instantMain.removeCallbacks(instantPoll);if(thumbnailRequest!=null)thumbnailRequest.cancel();cameraReady=false;if(n7State==N7State.ARMED)n7State=N7State.IDLE;refreshCaptureControls();if(engine!=null)engine.close();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(deviceOrientation!=null&&deviceOrientation.canDetectOrientation())deviceOrientation.enable();if(orientationSensors!=null&&orientationVector!=null)orientationSensors.registerListener(vectorOrientation,orientationVector,SensorManager.SENSOR_DELAY_GAME);resumed=true;showN7Fallback();lastInstantResult=InstantService.prefs(this).getString("result","");instantPerf.reset(captureMode);instantMain.post(instantPoll);HdrRenderService.listen(this,hdrFinished);showRenderError();refreshThumbnail();updateMode();grid.shown=getSharedPreferences("preferences",0).getBoolean("grid",true);grid.invalidate();gridKey.setSelected(grid.shown);gridKey.setAlpha(grid.shown?1f:.65f);if(getSharedPreferences("preferences",0).getBoolean("keepScreen",true))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},41);else startCamera();}
+    @Override protected void onPause(){instantExposure.stop();if(deviceOrientation!=null)deviceOrientation.disable();if(orientationSensors!=null)orientationSensors.unregisterListener(vectorOrientation);previewLookStats.stop(this);previewStyle=-1;unregisterReceiver(hdrFinished);resumed=false;hideN7Fallback();clearFocusMark();instantPerf.save(getApplicationContext());instantMain.removeCallbacks(instantPoll);if(thumbnailRequest!=null)thumbnailRequest.cancel();cameraReady=false;if(n7State==N7State.ARMED)n7State=N7State.IDLE;refreshCaptureControls();if(engine!=null)engine.close();super.onPause();}
     @Override protected void onDestroy(){thumbnailWorker.shutdownNow();if(engine!=null)engine.destroy();instantExposure.close();super.onDestroy();}
     @Override public void onRequestPermissionsResult(int request,String[] names,int[] values){super.onRequestPermissionsResult(request,names,values);if(request==41&&values.length>0&&values[0]==PackageManager.PERMISSION_GRANTED)startCamera();else{state("需要相机权限才能取景和拍摄",false);new AlertDialog.Builder(this).setTitle("允许相机权限").setMessage("允许 JCam 使用相机取景和保存原始 DNG。你也可以在照片页导入已有 DNG。").setPositiveButton("应用设置",(d,w)->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())))).setNegativeButton("取消",null).show();}}
     private void startCamera(){
