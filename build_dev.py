@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SDK = Path.home() / "Library/Android/sdk"
 BT = SDK / "build-tools/35.0.0"
-AJAR = SDK / "platforms/android-35/android.jar"
+AJAR = SDK / "platforms/android-36/android.jar"
 JAVA_HOME = Path("/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home")
 DONOR = Path.home() / "Downloads/JCam-V7.3.apk"
 DONOR_SHA256 = "2ab5ff562286b7c50a1cb9812960c06dd09dbee5d204dbd324e989287aad261a"  # official v7.3.0

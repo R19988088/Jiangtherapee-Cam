@@ -82,3 +82,18 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
 - N7：`libJCamN7.so` 的校验是 `(count - 8) <= 0x98 且 count % 8 == 0`
   （反汇编 0xe354–0xe378），即帧数必须是 8 的倍数、最小 8。20 这种值会被拒绝。
   界面因此按 8 / 16 / 24 步进，默认 8；再大受内存和临时空间限制。
+
+## 压掉 16 KB 兼容性弹窗
+
+- Android 16 的行为变更对所有 targetSdk 都生效；AOSP 文档给的开关是清单里的
+  `android:pageSizeCompat="enabled"`，设置后启动时不再显示 backcompat 警告。
+- 该属性属于 API 36，因此 dev 构建的 compileSdk 用 android-36 的 android.jar，
+  targetSdk 仍是 35。打包后用 aapt2 可看到 `pageSizeCompat=32`（enabled）。
+- 库本身仍是 4 KB ELF，只是显式声明走兼容模式；设备页大小 4096，运行无影响。
+
+## JSR-SF 为什么 1 帧也不快
+
+- `JsrSfProcessor.merge()` 固定生成 10 个槽位（不足按 `i % captured` 复制），
+  `job.json` 的 `frameCount` 恒为 10；Vulkan 内核也只接受 10 帧。
+- 所以 1 帧减少的只是拍摄时间，融合阶段仍是完整的 10 帧负载，耗时基本不变。
+- 若要 1 帧真正快，只能绕过融合直接存单帧 DNG（输出不再是 2×）。
