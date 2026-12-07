@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SDK = Path.home() / "Library/Android/sdk"
 BT = SDK / "build-tools/35.0.0"
-AJAR = SDK / "platforms/android-36/android.jar"
+AJAR = SDK / "platforms/android-35/android.jar"
 JAVA_HOME = Path("/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home")
 DONOR = Path.home() / "Downloads/JCam-V7.3.apk"
 DONOR_SHA256 = "2ab5ff562286b7c50a1cb9812960c06dd09dbee5d204dbd324e989287aad261a"  # official v7.3.0
@@ -105,10 +105,14 @@ def main():
     aligned = BUILD / "aligned.apk"
     run(BT / "zipalign", "-f", "-P", "16", "4", final, aligned)
     out = OUT / "JCam-7.3.0-dev.apk"
-    run(BT / "apksigner", "sign", "--ks", Path.home() / ".android/debug.keystore",
+    out.unlink(missing_ok=True)
+    run(BT / "apksigner", "sign", "--v1-signing-enabled", "false", "--ks", Path.home() / ".android/debug.keystore",
         "--ks-pass", "pass:android", "--key-pass", "pass:android",
         "--ks-key-alias", "androiddebugkey", "--out", out, aligned)
     run(BT / "apksigner", "verify", out)
+    with zipfile.ZipFile(out) as check:
+        if check.testzip() is not None:
+            raise SystemExit("APK 校验失败")
     print(out, f"{out.stat().st_size / 2**20:.1f} MB")
 
 

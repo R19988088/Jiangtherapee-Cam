@@ -83,13 +83,13 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
   （反汇编 0xe354–0xe378），即帧数必须是 8 的倍数、最小 8。20 这种值会被拒绝。
   界面因此按 8 / 16 / 24 步进，默认 8；再大受内存和临时空间限制。
 
-## 压掉 16 KB 兼容性弹窗
+## 16 KB 兼容性弹窗与 debuggable
 
-- Android 16 的行为变更对所有 targetSdk 都生效；AOSP 文档给的开关是清单里的
-  `android:pageSizeCompat="enabled"`，设置后启动时不再显示 backcompat 警告。
-- 该属性属于 API 36，因此 dev 构建的 compileSdk 用 android-36 的 android.jar，
-  targetSdk 仍是 35。打包后用 aapt2 可看到 `pageSizeCompat=32`（enabled）。
-- 库本身仍是 4 KB ELF，只是显式声明走兼容模式；设备页大小 4096，运行无影响。
+- 官方 V7.3 本身也有 22 个 4 KB ELF 库（libjtlmod046/050…068、libfreetype、libopencv_java4），
+  它们的 PT_LOAD `vaddr - offset` 不是 0x4000 同余，不能只改 `p_align`，必须重编才有真正的 16 KB 对齐。
+- 官方包不弹窗，是因为它不是 debuggable；之前 dev 包为了 adb run-as 开了 `android:debuggable="true"`，
+  系统对可调试包强制做 ELF 检查并弹框。去掉这个标志后与官方发布包一致，弹窗不再出现。
+- 这不是隐藏问题：4 KB 库在页大小 4096 的设备上运行正常；只有未来 16 KB 页设备才需要上游重编这些库。
 
 ## JSR-SF 为什么 1 帧也不快
 
