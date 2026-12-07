@@ -126,3 +126,9 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
 - 原生 `n7::Preview` 的固定 DC-S5M2X 曲线已替换为中性 sRGB：`libprism.so` 与 `libJCamN7.so` 的 49 点输出表在 `build_dev.py` 打包时同步替换，`native/n7_preview.hpp` 也已改为同一组中性节点；JPG 色调调节不再叠加在固定 S 曲线上。
 - 相机主界面顶部的取景参数条与底部 Support Me 条已移除；支持入口仍在其它页面保留。
 - 默认值：对比 -10、高光 -15、阴影 +10、彩色降噪 0、亮度降噪 0、暗角 0；「归零」把六项全部设为 0。
+
+## RAW 方向与相册旋转锁定
+
+- `MainActivity` 在原有加速度计 `OrientationEventListener` 之外注册 `TYPE_GAME_ROTATION_VECTOR`（无则回退 `TYPE_ROTATION_VECTOR`）。当屏幕法线与重力夹角小于约 35°（`abs(R[2][2])>0.82`）时判定为平放，改用旋转矢量的 yaw 增量量化到 90°，叠加上一次非平放时的 `deviceDegrees`，因此桌面俯拍绕竖轴旋转后 DNG 的 EXIF orientation 会跟随实际方向。
+- 平放期间用 `flatNow` 门控，屏蔽 `OrientationEventListener` 的 `deviceDegrees` 回写，避免它用失效的加速度计角度覆盖 yaw 结果；离开平放状态后自动恢复。
+- `GalleryViewerActivity` 读取 `Settings.System.ACCELEROMETER_ROTATION`：系统旋转锁定关闭时用 `SCREEN_ORIENTATION_USER` 跟随传感器；锁定开启时用 `SCREEN_ORIENTATION_LOCKED` 固定当前方向，不再自行旋转。
