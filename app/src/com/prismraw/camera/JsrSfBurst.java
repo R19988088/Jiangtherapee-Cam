@@ -18,11 +18,15 @@ import java.nio.file.Files;
 final class JsrSfBurst {
     /** User-tunable burst sizes; read again at every capture. */
     static volatile int FRAME_COUNT = 5;
-    static volatile int N7_FRAME_COUNT = 20;
+    static volatile int N7_FRAME_COUNT = 8;
+
+    /** N7 V5 原生校验：帧数必须是 8 的倍数且不小于 8（上限按内存取 24）。 */
+    static int clampSf(int frames) { return Math.max(1, Math.min(10, frames)); }
+    static int clampN7(int frames) { return Math.max(8, Math.min(24, frames / 8 * 8)); }
 
     static void configure(int sfFrames, int n7Frames) {
-        FRAME_COUNT = Math.max(2, Math.min(10, sfFrames));
-        N7_FRAME_COUNT = Math.max(2, Math.min(20, n7Frames));
+        FRAME_COUNT = clampSf(sfFrames);
+        N7_FRAME_COUNT = clampN7(n7Frames);
     }
     private static final long MAX_RAW_BYTES = 320L * 1024 * 1024;
 

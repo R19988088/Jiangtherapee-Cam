@@ -74,3 +74,11 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
   `JSR-SF 连拍` 会被灰掉；现在改为按镜头静态能力 `CameraCatalog.supportsBurst()` 判断，
   5×（camera 5，MANUAL_SENSOR/BURST/RAW 4096×3072）也能选中。
 - 实测：5 帧 JSR-SF 融合成功，产出 `JCam_JSR_SF_20261207_114929_472_2x.dng`（10 槽补齐逻辑生效）。
+
+## 连拍帧数的真实范围
+
+- JSR-SF：内核 `jsr_sf_vulkan.cpp` 要求输入正好 10 帧，Java 用 10 槽按 `i % N` 补齐，
+  所以界面可以 1–10 自由调；超过 10 需要重编 Vulkan 库。
+- N7：`libJCamN7.so` 的校验是 `(count - 8) <= 0x98 且 count % 8 == 0`
+  （反汇编 0xe354–0xe378），即帧数必须是 8 的倍数、最小 8。20 这种值会被拒绝。
+  界面因此按 8 / 16 / 24 步进，默认 8；再大受内存和临时空间限制。

@@ -74,7 +74,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private ClipDrawable n7Fill;
     private LinearLayout frameDock;
     private TextView frameCountText, frameHeader;
-    private int sfFrames = 5, n7Frames = 20;
+    private int sfFrames = 5, n7Frames = 8;
     private boolean n7Installed;
     private N7Htp.Fallback n7FallbackEvent, n7AcknowledgedFallback;
     private AlertDialog n7PlatformNotice;
@@ -105,8 +105,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             captureMode=availableMode(requested,superRawQa)?requested:SINGLE_DNG;
         }
         n7Installed=N7Job.available(this);
-        sfFrames=Math.max(2,Math.min(10,preferences.getInt("jsrSfFrames",5)));
-        n7Frames=Math.max(2,Math.min(20,preferences.getInt("n7Frames",20)));
+        sfFrames=JsrSfBurst.clampSf(preferences.getInt("jsrSfFrames",5));
+        n7Frames=JsrSfBurst.clampN7(preferences.getInt("n7Frames",8));
         JsrSfBurst.configure(sfFrames,n7Frames);
         if(captureMode==N7){
             if(n7Installed)n7State=state==null||state.getBoolean("n7Armed")?N7State.ARMED:N7State.IDLE;
@@ -808,8 +808,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
     private void stepFrames(int delta){
         if(jsrBusy||n7State==N7State.CAPTURING||n7State==N7State.PROCESSING)return;
-        if(captureMode==JSR_SF) sfFrames=Math.max(2,Math.min(10,sfFrames+delta));
-        else n7Frames=Math.max(2,Math.min(20,n7Frames+delta));
+        if(captureMode==JSR_SF) sfFrames=JsrSfBurst.clampSf(sfFrames+delta);
+        else n7Frames=JsrSfBurst.clampN7(n7Frames+delta*8);
         JsrSfBurst.configure(sfFrames,n7Frames);
         getSharedPreferences("preferences",0).edit()
                 .putInt("jsrSfFrames",sfFrames).putInt("n7Frames",n7Frames).apply();
