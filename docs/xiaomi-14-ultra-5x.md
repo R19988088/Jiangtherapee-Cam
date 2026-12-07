@@ -110,6 +110,8 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
   `stage` 的图片会画到状态栏下面。
 - `GalleryViewerActivity` 在 `stage` 之上加了一条黑色 `statusScrim`，高度取
   `systemBars().top`，把状态栏区域盖住；底部和左右 inset 逻辑不变。
+- 顶部日期/计数条自身不再绘制 `0xee000000 → 透明` 的整幅渐变遮罩，标题、时间、
+  计数改用 `setShadowLayer` 的局部文字投影，避免照片顶部被一层暗幕压住。
 
 ## JSR-SF 屏蔽与 JPG 合成调节
 
