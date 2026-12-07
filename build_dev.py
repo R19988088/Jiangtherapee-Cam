@@ -53,6 +53,35 @@ def patch_jsr_runtime(data):
     return buffer.getvalue()
 
 
+# n7::Preview used the fixed DC-S5M2X 49-knot display curve in both the single
+# capture and N7 native renderers. Replace only the output knots with a neutral
+# sRGB curve; the input knots (and the exposure-dependent index) stay intact.
+# The generated mapping is exact when exposureScale is 1 and remains monotonic
+# otherwise, so JPEG tone controls are no longer fighting a baked-in S-curve.
+OLD_TONE_OUTPUT = [
+    0, 12, 23, 34, 45, 56, 68, 79, 90, 112, 133, 154, 175, 195, 215, 235,
+    255, 293, 331, 366, 401, 433, 464, 492, 520, 566, 604, 635, 665, 690,
+    714, 734, 771, 802, 828, 850, 868, 883, 896, 908, 920, 940, 958, 971,
+    984, 991, 1005, 1015, 1023,
+]
+NEUTRAL_TONE_OUTPUT = [
+    0, 51, 86, 113, 134, 152, 169, 183, 197, 221, 242, 262, 279, 296, 311, 325,
+    339, 364, 386, 407, 426, 444, 461, 477, 492, 520, 546, 569, 591, 611,
+    630, 648, 680, 710, 736, 760, 782, 802, 821, 839, 855, 885, 913, 935,
+    956, 969, 992, 1008, 1023,
+]
+import struct
+
+
+def patch_tone_curve(data):
+    old = b"".join(struct.pack("<H", v) for v in OLD_TONE_OUTPUT)
+    new = b"".join(struct.pack("<H", v) for v in NEUTRAL_TONE_OUTPUT)
+    count = data.count(old)
+    if count != 1:
+        raise SystemExit(f"expected one DC-S5M2X tone table, found {count}")
+    return data.replace(old, new)
+
+
 def main():
     verify_donor()
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -97,6 +126,9 @@ def main():
                 continue
             if n == "assets/jsr-sf-runtime.zip":
                 z.writestr(info, patch_jsr_runtime(dn.read(n)))
+                continue
+            if n in ("lib/arm64-v8a/libprism.so", "lib/arm64-v8a/libJCamN7.so"):
+                z.writestr(info, patch_tone_curve(dn.read(n)))
                 continue
             z.writestr(info, dn.read(n))
         z.writestr("classes.dex", (dex / "classes.dex").read_bytes(), zipfile.ZIP_DEFLATED)

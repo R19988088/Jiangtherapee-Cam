@@ -716,7 +716,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         int[] tone=JpegTone.read(preferences),nr=JpegDenoise.read(preferences),vignette=JpegVignette.read(preferences);
         int[] values={tone[0],tone[1],tone[2],nr[0],nr[1],vignette[0]};
         LinearLayout body=Ui.column(this);body.setPadding(dp(22),dp(6),dp(22),dp(2));
-        TextView note=text("合成完成后、JPEG 编码前的处理。单帧和 N7 共用，无滤镜也生效。对比/高光/阴影为色调，彩色/亮度降噪 0 为关闭，暗角 0 为关闭。",11,MUTED);
+        TextView note=text("合成完成后、JPEG 编码前的处理。单帧和 N7 共用，无滤镜也生效。内置固定伽马已改为中性 sRGB；彩色/亮度降噪 0 为关闭，暗角 0 为关闭。",11,MUTED);
         note.setPadding(0,0,0,dp(8));body.addView(note,new LinearLayout.LayoutParams(-1,-2));
         String[] names={"对比","高光","阴影","彩色降噪","亮度降噪","暗角"};
         int[] maxima={200,200,200,100,100,100},offsets={100,100,100,0,0,0};

@@ -87,18 +87,19 @@ private:
     }
 
     static std::array<float, ToneSize> makeTone(float exposureScale) {
-        // DC-S5M2X 2.7 Gamma base: internal mode 0, variant 0, group 2, slot 0.
-        // Measured 14-bit -> 10-bit knots, without the optional 18-knot modifier.
+        // Neutral sRGB base. The fixed DC-S5M2X display curve is intentionally
+        // removed here so capture JPG tone controls are not fighting a baked-in
+        // S-curve. The 49 input knots are shared with the native table.
         constexpr std::array<uint16_t, 49> input{
             0, 32, 64, 96, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640, 704,
             768, 896, 1024, 1152, 1280, 1408, 1536, 1664, 1792, 2048, 2304, 2560,
             2816, 3072, 3328, 3584, 4096, 4608, 5120, 5632, 6144, 6656, 7168, 7680,
             8191, 9216, 10320, 11264, 12288, 13003, 14336, 15360, 16383};
         constexpr std::array<uint16_t, 49> output{
-            0, 12, 23, 34, 45, 56, 68, 79, 90, 112, 133, 154, 175, 195, 215, 235,
-            255, 293, 331, 366, 401, 433, 464, 492, 520, 566, 604, 635, 665, 690,
-            714, 734, 771, 802, 828, 850, 868, 883, 896, 908, 920, 940, 958, 971,
-            984, 991, 1005, 1015, 1023};
+            0, 51, 86, 113, 134, 152, 169, 183, 197, 221, 242, 262, 279, 296, 311, 325,
+            339, 364, 386, 407, 426, 444, 461, 477, 492, 520, 546, 569, 591, 611,
+            630, 648, 680, 710, 736, 760, 782, 802, 821, 839, 855, 885, 913, 935,
+            956, 969, 992, 1008, 1023};
         std::array<float, ToneSize> values{};
         size_t k = 0;
         const float gain = std::isfinite(exposureScale) && exposureScale > 0.f ? exposureScale : 1.f;
