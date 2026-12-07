@@ -130,7 +130,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
     private void addEqual(LinearLayout r,View v,int height){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(height),1);p.setMargins(dp(3),0,dp(3),0);r.addView(v,p);}
     private void buildUi(){
-        Ui.window(this,true);LinearLayout root=Ui.column(this);root.setBackgroundColor(BG);Ui.insets(this,root,0);SupportPanel.content(this,root,true);
+        Ui.window(this,true);LinearLayout root=Ui.column(this);root.setBackgroundColor(BG);Ui.insets(this,root,0);setContentView(root);
         LinearLayout top=row();
         top.setPadding(dp(12),0,dp(12),0);
         rawKey=button("单帧 DNG  ▾",v->showCaptureMenu());
@@ -154,12 +154,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         grid=new GridViewfinder(this);finder.addView(grid,new FrameLayout.LayoutParams(-1,-1));
         finderStage.addView(finder,new FrameLayout.LayoutParams(-1,-1,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         finderStage.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->layoutFinder());
-        LinearLayout readings=row();readings.setPadding(dp(10),0,dp(10),0);
-        readings.setBackground(shape(0xad171816,12));
-        resolution=text("正在连接相机",11,TEXT);readings.addView(resolution);
-        observed=text("",11,TEXT);observed.setPadding(dp(12),0,0,0);readings.addView(observed);
-        FrameLayout.LayoutParams readingsSize=new FrameLayout.LayoutParams(-2,dp(26),Gravity.TOP|Gravity.START);
-        readingsSize.setMargins(dp(12),dp(10),dp(10),0);finder.addView(readings,readingsSize);
+        resolution=text("正在连接相机",11,TEXT);
+        observed=text("",11,TEXT);
         int quarter=(int)(getResources().getDisplayMetrics().widthPixels*.25f);
         frameDock=Ui.column(this);
         frameDock.setBackground(shape(0xd2171816,14));
@@ -717,13 +713,13 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
     private void showN7JpegTone(){
         SharedPreferences preferences=getSharedPreferences("preferences",0);
-        int[] tone=JpegTone.read(preferences),nr=JpegDenoise.read(preferences);
-        int[] values={tone[0],tone[1],tone[2],nr[0],nr[1]};
+        int[] tone=JpegTone.read(preferences),nr=JpegDenoise.read(preferences),vignette=JpegVignette.read(preferences);
+        int[] values={tone[0],tone[1],tone[2],nr[0],nr[1],vignette[0]};
         LinearLayout body=Ui.column(this);body.setPadding(dp(22),dp(6),dp(22),dp(2));
-        TextView note=text("合成完成后、JPEG 编码前的处理。单帧和 N7 共用，无滤镜也生效。对比/高光/阴影为色调，彩色/亮度降噪 0 为关闭。",11,MUTED);
+        TextView note=text("合成完成后、JPEG 编码前的处理。单帧和 N7 共用，无滤镜也生效。对比/高光/阴影为色调，彩色/亮度降噪 0 为关闭，暗角 0 为关闭。",11,MUTED);
         note.setPadding(0,0,0,dp(8));body.addView(note,new LinearLayout.LayoutParams(-1,-2));
-        String[] names={"对比","高光","阴影","彩色降噪","亮度降噪"};
-        int[] maxima={200,200,200,100,100},offsets={100,100,100,0,0};
+        String[] names={"对比","高光","阴影","彩色降噪","亮度降噪","暗角"};
+        int[] maxima={200,200,200,100,100,100},offsets={100,100,100,0,0,0};
         SeekBar[] bars=new SeekBar[values.length];TextView[] readouts=new TextView[values.length];
         for(int i=0;i<values.length;i++){
             LinearLayout head=row();
@@ -743,8 +739,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             body.addView(bar,new LinearLayout.LayoutParams(-1,dp(34)));
         }
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("JPG 合成").setView(body)
-                .setPositiveButton("应用",(d,w)->saveN7JpegTone(values[0],values[1],values[2],values[3],values[4]))
-                .setNeutralButton("归零",(d,w)->saveN7JpegTone(0,0,0,0,0))
+                .setPositiveButton("应用",(d,w)->saveN7JpegTone(values[0],values[1],values[2],values[3],values[4],values[5]))
+                .setNeutralButton("归零",(d,w)->saveN7JpegTone(0,0,0,0,0,0))
                 .setNegativeButton("取消",null).create();
         dialog.setOnShowListener(d->{
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ACCENT);
@@ -752,12 +748,14 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         });
         dialog.show();
     }
-    private void saveN7JpegTone(int contrast,int highlights,int shadows,int colorNr,int lumaNr){
+    private void saveN7JpegTone(int contrast,int highlights,int shadows,int colorNr,int lumaNr,int vignette){
         SharedPreferences preferences=getSharedPreferences("preferences",0);
         JpegTone.save(preferences,contrast,highlights,shadows);
         JpegDenoise.save(preferences,colorNr,lumaNr);
+        JpegVignette.save(preferences,vignette);
         Toast.makeText(this,"JPG  "+JpegTone.clamp(contrast)+" / "+JpegTone.clamp(highlights)+" / "+JpegTone.clamp(shadows)
-                +"  降噪 "+JpegDenoise.clamp(colorNr)+" / "+JpegDenoise.clamp(lumaNr),Toast.LENGTH_SHORT).show();
+                +"  降噪 "+JpegDenoise.clamp(colorNr)+" / "+JpegDenoise.clamp(lumaNr)
+                +"  暗角 "+JpegVignette.clamp(vignette),Toast.LENGTH_SHORT).show();
     }
     private void showSensorOutputs(){
         CameraEngine.Lens selected=engine.lenses.get(selectedIndex);

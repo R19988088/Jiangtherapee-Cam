@@ -122,10 +122,13 @@ final class N7Job {
             SharedPreferences tonePrefs = context.getSharedPreferences("preferences", 0);
             int[] jpegTone = JpegTone.read(tonePrefs);
             int[] jpegDenoise = JpegDenoise.read(tonePrefs);
+            int[] jpegVignette = JpegVignette.read(tonePrefs);
             int jpegContrast = jpegTone[0], jpegHighlights = jpegTone[1], jpegShadows = jpegTone[2];
             int jpegColorNr = jpegDenoise[0], jpegLumaNr = jpegDenoise[1];
+            int jpegVignetteAmount = jpegVignette[0];
             JpegDenoise.apply(bitmap, jpegColorNr, jpegLumaNr);
             JpegTone.apply(bitmap, jpegContrast, jpegHighlights, jpegShadows);
+            JpegVignette.apply(bitmap, jpegVignetteAmount);
             writeDngPreview(job, bitmap, flip);
             long previewMs = SystemClock.elapsedRealtime() - previewStart;
             File encoded = new File(job, "encoded.jpg");
@@ -165,7 +168,7 @@ final class N7Job {
                 .put("previewExposureScale", batch.n7PreviewExposureScale)
                 .put("jpegContrast", jpegContrast).put("jpegHighlights", jpegHighlights)
                 .put("jpegShadows", jpegShadows).put("jpegColorNr", jpegColorNr)
-                .put("jpegLumaNr", jpegLumaNr)
+                .put("jpegLumaNr", jpegLumaNr).put("jpegVignette", jpegVignetteAmount)
                 .put("publishMs", SystemClock.elapsedRealtime() - publishStart)
                 .put("processingMs", SystemClock.elapsedRealtime() - started)
                 .put("networkBackend", htp.backend()).put("weights", WEIGHTS)
