@@ -293,7 +293,31 @@ final class CameraCatalog {
                 }
             }
         }catch(CameraAccessException|RuntimeException ignored){}
+        // Vendors often keep the ultra-wide/telephoto ids out of getCameraIdList().
+        // Probe the low ids the HAL may still hand to a normal app; dead ids throw.
+        for(int i=0;i<12;i++){
+            String id=Integer.toString(i);
+            if(listed.contains(id))continue;
+            try{
+                CameraCharacteristics c=m.getCameraCharacteristics(id);
+                Integer facing=c.get(CameraCharacteristics.LENS_FACING);
+                if(facing==null||(facing!=CameraCharacteristics.LENS_FACING_BACK
+                        &&facing!=CameraCharacteristics.LENS_FACING_FRONT))continue;
+                add(m,id,id,facing,lenses,record);
+            }catch(CameraAccessException|RuntimeException ignored){}
+        }
         ArrayList<CameraEngine.Lens> out=new ArrayList<>(lenses.values());
+        // A logical camera and its physical children report the same equivalent focal
+        // length; keep the first of each so the lens bar shows one button per lens.
+        ArrayList<CameraEngine.Lens> unique=new ArrayList<>();
+        for(CameraEngine.Lens l:out){
+            boolean duplicate=false;
+            for(CameraEngine.Lens kept:unique)
+                if(kept.frontFacing==l.frontFacing&&kept.equivalent>0&&l.equivalent>0
+                        &&Math.abs(kept.equivalent-l.equivalent)<0.6f){duplicate=true;break;}
+            if(!duplicate)unique.add(l);
+        }
+        out=unique;
         out.sort(Comparator.comparingInt((CameraEngine.Lens l)->l.frontFacing?1:0)
                 .thenComparingDouble(l->l.equivalent>0?l.equivalent:1000+l.focal));
         return out;

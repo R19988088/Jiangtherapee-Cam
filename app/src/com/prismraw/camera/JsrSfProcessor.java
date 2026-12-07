@@ -33,17 +33,19 @@ final class JsrSfProcessor {
         Process process = null;
         try {
             long preparation = SystemClock.elapsedRealtime();
-            boolean direct = compatibleSensorMetadata(batch);
-            int dngCount = direct ? 1 : JsrSfBurst.FRAME_COUNT;
+            final int slots = 10; // the shipped GPU merger only accepts ten input slots
+            final int captured = batch.frames.length;
+            boolean direct = captured == slots && compatibleSensorMetadata(batch);
+            int dngCount = direct ? 1 : slots;
             for (int i = 0; i < dngCount; i++) {
                 String filename = String.format(Locale.US, "%02d.dng", i);
                 try (FileOutputStream out = new FileOutputStream(new File(job, filename))) {
-                    RawStore.writeBurstFrame(batch, i, out);
+                    RawStore.writeBurstFrame(batch, i % captured, out);
                 }
             }
             if (direct) {
                 try (FileOutputStream out = new FileOutputStream(new File(job, "camera.raw"))) {
-                    for (int i = 1; i < JsrSfBurst.FRAME_COUNT; i++) {
+                    for (int i = 1; i < slots; i++) {
                         ByteBuffer bytes = batch.frames[i].unpacked();
                         while (bytes.hasRemaining()) out.getChannel().write(bytes);
                     }
@@ -53,6 +55,7 @@ final class JsrSfProcessor {
                 .put("exposureNs", batch.results[0].get(CaptureResult.SENSOR_EXPOSURE_TIME))
                 .put("aperture", batch.results[0].get(CaptureResult.LENS_APERTURE))
                 .put("tca", batch.tca).put("advancedArtifact", batch.artifact)
+                .put("frameCount", slots)
                 .put("direct", direct).put("sensorWidth", batch.frames[0].width).put("sensorHeight", batch.frames[0].height);
             Files.write(new File(job, "job.json").toPath(), jobSpec.toString().getBytes(StandardCharsets.UTF_8));
             File log = new File(job, "engine.log");

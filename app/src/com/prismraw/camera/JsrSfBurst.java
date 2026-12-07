@@ -16,7 +16,7 @@ import java.nio.file.Files;
 
 /** Owns the bounded RAW copies for one equal-exposure Camera2 burst. */
 final class JsrSfBurst {
-    static final int FRAME_COUNT = 10;
+    static final int FRAME_COUNT = 5;
     static final int N7_FRAME_COUNT = 20;
     private static final long MAX_RAW_BYTES = 320L * 1024 * 1024;
 

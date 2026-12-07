@@ -37,6 +37,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private int focusTapVersion;
     private int currentIso=100,requestedIso=100;private long currentTime=10000000,requestedTime=10000000;private float currentFocus;private int evIndex;
     private static final String SINGLE_DNG_LABEL="单帧 DNG";
+    private static final String JSR_SF_LABEL="JSR-SF 连拍 · 5 张";
     private static final String N7_LABEL="JSR N7";
     private static final String N7_PLATFORM_NOTICE_SHOWN="n7PlatformNoticeShown";
     private static final String SUPER_RAW_LABEL="SuperRAW";
@@ -56,6 +57,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private final java.util.concurrent.ExecutorService thumbnailWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private View gridKey;
     private static final int SINGLE_DNG=0;
+    private static final int JSR_SF=2;
     private static final int SUPER_RAW=9;
     private static final int N7=10;
     private static final int IMPORT_CAMERA_PROFILE=72;
@@ -66,6 +68,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private boolean cameraReady;private Size previewSize;private int selectedIndex;
     private enum N7State { IDLE, ARMED, CAPTURING, PROCESSING }
     private N7State n7State=N7State.IDLE;
+    private boolean jsrBusy;
     private int n7Captured;
     private Button n7Bar;
     private ClipDrawable n7Fill;
@@ -110,7 +113,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         return availableMode(mode,superRawQa)?mode:SINGLE_DNG;
     }
     private static boolean availableMode(int mode,boolean superRawQa) {
-        return mode==SINGLE_DNG||mode==N7||(mode==SUPER_RAW&&superRawQa);
+        return mode==SINGLE_DNG||mode==JSR_SF||mode==N7||(mode==SUPER_RAW&&superRawQa);
     }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("sessionMode",captureMode);state.putBoolean("n7Armed",n7State==N7State.ARMED);}
     private TextView text(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextColor(color);v.setTextSize(size);v.setGravity(Gravity.CENTER_VERTICAL);v.setFontFeatureSettings("tnum");return v;}
@@ -295,9 +298,9 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         return false;
     }
     private void buildLenses(){lensRow.removeAllViews();int index=0;for(CameraEngine.Lens l:engine.lenses){final int i=index++;Button b=button(l.label(),v->{if(!resumed)return;selectedIndex=i;startCamera();});b.setContentDescription("镜头 "+l.label()+"，相机 "+l.id);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(68),dp(48));p.setMargins(0,0,dp(2),0);lensRow.addView(b,p);}}
-    @Override public void state(String message,boolean ready){if(isFinishing()||isDestroyed())return;cameraReady=ready&&resumed;status.setText(message);refreshCaptureControls();slider.setEnabled(cameraReady&&!(parameter.equals("EV")&&manual));boolean lensRecoverable=message.startsWith("该镜头")||message.startsWith("相机会话失败")||message.startsWith("打开失败")||message.startsWith("预览启动失败")||message.startsWith("相机暂不可用");
+    @Override public void state(String message,boolean ready){if(isFinishing()||isDestroyed())return;cameraReady=ready&&resumed;if(jsrBusy&&ready&&captureMode==JSR_SF)jsrBusy=false;status.setText(message);refreshCaptureControls();slider.setEnabled(cameraReady&&!(parameter.equals("EV")&&manual));boolean lensRecoverable=message.startsWith("该镜头")||message.startsWith("相机会话失败")||message.startsWith("打开失败")||message.startsWith("预览启动失败")||message.startsWith("相机暂不可用");
         for(int i=0;i<lensRow.getChildCount();i++)lensRow.getChildAt(i).setEnabled(cameraReady||lensRecoverable);}
-    @Override public void opened(CameraEngine.Lens opened,Size size,Size rawSize){if(!resumed)return;lens=opened;if((captureMode==N7&&!engine.jsrSfAvailable)||(captureMode==SUPER_RAW&&!engine.vivoHdrAvailable))chooseMode(SINGLE_DNG);previewSize=size;this.rawSize=rawSize;android.util.Log.i("JCamPreview","CAMERA_STREAM "+size);manual=false;manualFocus=false;whiteLocked=false;evIndex=0;autoButton.setText("自动");wbButton.setText("AWB");focusButton.setText("对焦");resolution.setText(String.format(Locale.US,"%s  ·  %.1f MP",sensorOutput.dcg==null?(sensorOutput.profile==null?"系统取景":"镜头配置"):(sensorOutput.dcg.lofic?"LOFIC 请求":"DCG 请求"),rawSize.getWidth()*rawSize.getHeight()/1e6));
+    @Override public void opened(CameraEngine.Lens opened,Size size,Size rawSize){if(!resumed)return;lens=opened;if((captureMode==N7&&!engine.jsrSfAvailable)||(captureMode==JSR_SF&&!engine.jsrSfAvailable)||(captureMode==SUPER_RAW&&!engine.vivoHdrAvailable))chooseMode(SINGLE_DNG);previewSize=size;this.rawSize=rawSize;android.util.Log.i("JCamPreview","CAMERA_STREAM "+size);manual=false;manualFocus=false;whiteLocked=false;evIndex=0;autoButton.setText("自动");wbButton.setText("AWB");focusButton.setText("对焦");resolution.setText(String.format(Locale.US,"%s  ·  %.1f MP",sensorOutput.dcg==null?(sensorOutput.profile==null?"系统取景":"镜头配置"):(sensorOutput.dcg.lofic?"LOFIC 请求":"DCG 请求"),rawSize.getWidth()*rawSize.getHeight()/1e6));
         isoButton.setEnabled(lens.manual());timeButton.setEnabled(lens.manual());focusButton.setEnabled(lens.maxDiopters()>0);wbButton.setEnabled(Boolean.TRUE.equals(lens.characteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE)));
         for(int i=0;i<lensRow.getChildCount();i++){Button b=(Button)lensRow.getChildAt(i);boolean chosen=engine.lenses.get(i).id.equals(lens.id);b.setTextColor(chosen?0xffedc7a0:TEXT);b.setSelected(chosen);b.setBackground(shape(chosen?0xff393832:0x00000000,24));}
         refreshInstantWhiteBalance();selectParameter("EV");parameterTray.setVisibility(View.GONE);layoutFinder();transformPreview();
@@ -493,7 +496,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
 
     private void refreshCaptureControls() {
-        boolean capturing = n7State == N7State.CAPTURING;
+        boolean capturing = n7State == N7State.CAPTURING || jsrBusy;
         boolean processing = n7State == N7State.PROCESSING;
         boolean armed = n7State == N7State.ARMED;
         syncStylePreview();
@@ -501,6 +504,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         shutter.setEnabled(cameraReady && !capturing);
         shutter.setAlpha(shutter.isEnabled() ? 1f : .4f);
         shutter.setContentDescription(captureMode==SUPER_RAW?"拍摄 SuperRAW":
+                captureMode==JSR_SF?"拍摄 JSR-SF 5 帧连拍":
                 armed?"JSR N7 连拍并合成":"拍摄并保存原始 DNG");
         n7Bar.setVisibility(captureMode == N7 ? View.VISIBLE : View.GONE);
         n7Bar.setEnabled(cameraReady && canArm && !capturing && !processing);
@@ -556,7 +560,16 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         Toast.makeText(this, "已保存 " + file.name, Toast.LENGTH_SHORT).show();
     }
     private void shutterPressed(View view) {
-        if (engine == null || !cameraReady || n7State == N7State.CAPTURING) return;
+        if (engine == null || !cameraReady || n7State == N7State.CAPTURING || jsrBusy) return;
+        if (captureMode == JSR_SF) {
+            SharedPreferences preferences = getSharedPreferences("preferences",0);
+            jsrBusy = true;
+            refreshCaptureControls();
+            engine.captureJsrSf(SystemClock.elapsedRealtimeNanos(),
+                    preferences.getBoolean("jsrSfTca", true), preferences.getBoolean("jsrSfArtifact", false));
+            shutterFeedback(view);
+            return;
+        }
         if (captureMode == N7 && n7State == N7State.ARMED) {
             n7State = N7State.CAPTURING;
             n7Captured = 0;
@@ -581,7 +594,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
 
     private int activeSingleStyle() {
-        if (captureMode == SUPER_RAW || n7State == N7State.ARMED || n7State == N7State.CAPTURING) {
+        if (captureMode == SUPER_RAW || captureMode == JSR_SF || n7State == N7State.ARMED || n7State == N7State.CAPTURING) {
             return CaptureStyles.NONE;
         }
         return singleStyle;
@@ -632,8 +645,9 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         boolean burstWithDefault=engine!=null && !engine.lenses.isEmpty() && sensorOutput!=CameraCatalog.Output.DEFAULT
                 && CameraCatalog.supportsBurst(engine.lenses.get(selectedIndex));
         boolean n7Supported=n7Installed && engine!=null && (engine.jsrSfAvailable || burstWithDefault);
+        boolean jsrSfSupported=engine!=null && (engine.jsrSfAvailable || burstWithDefault);
         boolean superRawSupported=superRawQa && engine!=null && (engine.vivoHdrAvailable || burstWithDefault);
-        int[] modes=superRawQa?new int[]{SINGLE_DNG,N7,SUPER_RAW}:new int[]{SINGLE_DNG,N7};
+        int[] modes=superRawQa?new int[]{SINGLE_DNG,JSR_SF,N7,SUPER_RAW}:new int[]{SINGLE_DNG,JSR_SF,N7};
         for(int mode:modes){
             boolean active=captureMode==mode;
             String label=captureModeLabel(mode);
@@ -643,7 +657,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             });
             key.setTag("pipeline_"+mode);key.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             key.setSelected(active);key.setPadding(dp(12),0,dp(12),0);
-            key.setEnabled(mode==SINGLE_DNG || active || (mode==N7?n7Supported:superRawSupported));
+            key.setEnabled(mode==SINGLE_DNG || active || (mode==JSR_SF?jsrSfSupported:(mode==N7?n7Supported:superRawSupported)));
             key.setBackground(Ui.ripple(this,active?0xff44453f:0xff272825,10));
             items.addView(key,new LinearLayout.LayoutParams(-1,dp(48)));
         }
@@ -708,7 +722,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
         new AlertDialog.Builder(this).setTitle("厂商接口").setView(scroll).setPositiveButton("关闭",null).show();
     }
     private static boolean usesBurstOutput(int mode) {
-        return mode==N7||mode==SUPER_RAW;
+        return mode==N7||mode==SUPER_RAW||mode==JSR_SF;
     }
     private void chooseMode(int mode){
         if(n7State==N7State.CAPTURING||!availableMode(mode,superRawQa))return;
@@ -742,6 +756,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
     private static String captureModeLabel(int mode){
         if(mode==N7)return N7_LABEL;
+        if(mode==JSR_SF)return JSR_SF_LABEL;
         return mode==SUPER_RAW?SUPER_RAW_LABEL:SINGLE_DNG_LABEL;
     }
     private void updateMode(){
