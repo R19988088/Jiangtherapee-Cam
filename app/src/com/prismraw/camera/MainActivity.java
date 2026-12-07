@@ -74,7 +74,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     private ClipDrawable n7Fill;
     private LinearLayout frameDock;
     private TextView frameCountText, frameHeader;
-    private int sfFrames = 5, n7Frames = 8;
+    private int sfFrames = 10, n7Frames = 8;
     private boolean n7Installed;
     private N7Htp.Fallback n7FallbackEvent, n7AcknowledgedFallback;
     private AlertDialog n7PlatformNotice;
@@ -105,7 +105,7 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
             captureMode=availableMode(requested,superRawQa)?requested:SINGLE_DNG;
         }
         n7Installed=N7Job.available(this);
-        sfFrames=JsrSfBurst.clampSf(preferences.getInt("jsrSfFrames",5));
+        sfFrames=10;
         n7Frames=JsrSfBurst.clampN7(preferences.getInt("n7Frames",8));
         JsrSfBurst.configure(sfFrames,n7Frames);
         if(captureMode==N7){
@@ -808,8 +808,8 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
     private void stepFrames(int delta){
         if(jsrBusy||n7State==N7State.CAPTURING||n7State==N7State.PROCESSING)return;
-        if(captureMode==JSR_SF) sfFrames=JsrSfBurst.clampSf(sfFrames+delta);
-        else n7Frames=JsrSfBurst.clampN7(n7Frames+delta*8);
+        if(captureMode==JSR_SF) return;
+        n7Frames=JsrSfBurst.clampN7(n7Frames+delta*8);
         JsrSfBurst.configure(sfFrames,n7Frames);
         getSharedPreferences("preferences",0).edit()
                 .putInt("jsrSfFrames",sfFrames).putInt("n7Frames",n7Frames).apply();
@@ -817,8 +817,10 @@ public final class MainActivity extends Activity implements CameraEngine.Listene
     }
     private void refreshFrameDock(){
         if(frameDock==null)return;
-        boolean n7=captureMode!=JSR_SF;
-        int value=n7?n7Frames:sfFrames;
+        if(captureMode==JSR_SF){frameDock.setVisibility(View.GONE);return;}
+        frameDock.setVisibility(View.VISIBLE);
+        boolean n7=true;
+        int value=n7Frames;
         frameHeader.setText(n7?"N7":"JSR-SF");
         frameHeader.setAlpha(captureMode==N7?1f:.6f);
         frameCountText.setText(String.valueOf(value));

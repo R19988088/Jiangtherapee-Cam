@@ -97,3 +97,16 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
   `job.json` 的 `frameCount` 恒为 10；Vulkan 内核也只接受 10 帧。
 - 所以 1 帧减少的只是拍摄时间，融合阶段仍是完整的 10 帧负载，耗时基本不变。
 - 若要 1 帧真正快，只能绕过融合直接存单帧 DNG（输出不再是 2×）。
+
+## JSR-SF 固定 10 帧
+
+- 界面不再提供 JSR-SF 的帧数调节，固定 10；10 帧正好命中 `direct` 路径，
+  不再复制 10 份 DNG，融合前的准备阶段也更快。
+- N7 的 dock 仍保留，JSR-SF 模式下隐藏 dock。
+
+## 相册查看页状态栏透明
+
+- targetSdk 35 在 Android 15+ 强制 edge-to-edge，`setStatusBarColor()` 失效，
+  `stage` 的图片会画到状态栏下面。
+- `GalleryViewerActivity` 在 `stage` 之上加了一条黑色 `statusScrim`，高度取
+  `systemBars().top`，把状态栏区域盖住；底部和左右 inset 逻辑不变。
