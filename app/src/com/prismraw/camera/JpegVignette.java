@@ -46,14 +46,18 @@ final class JpegVignette {
 
         double cx = (width - 1) * 0.5, cy = (height - 1) * 0.5;
         double rx = Math.max(1.0, cx), ry = Math.max(1.0, cy);
+        double[] ux2 = new double[width];
+        for (int x = 0; x < width; x++) {
+            double ux = (x - cx) / rx;
+            ux2[x] = ux * ux;
+        }
         int[] row = new int[width];
         for (int y = 0; y < height; y++) {
             double vy = (y - cy) / ry;
             double vy2 = vy * vy;
             bitmap.getPixels(row, 0, width, 0, y, width, 1);
             for (int x = 0; x < width; x++) {
-                double ux = (x - cx) / rx;
-                double d2 = ux * ux + vy2;
+                double d2 = ux2[x] + vy2;
                 int index = (int) (d2 * 0.5 * (lutSize - 1));
                 if (index >= lutSize) index = lutSize - 1;
                 int gain = lut[index];
