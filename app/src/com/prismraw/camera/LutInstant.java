@@ -1,6 +1,7 @@
 package com.prismraw.camera;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -31,6 +32,12 @@ final class LutInstant {
             source.recycle();
             source = null;
             apply(target, table(context, preset));
+            SharedPreferences prefs = context.getSharedPreferences("preferences", 0);
+            int[] noise = JpegDenoise.read(prefs);
+            JpegDenoise.apply(target, noise[0], noise[1]);
+            int[] tone = JpegTone.read(prefs);
+            JpegTone.apply(target, tone[0], tone[1], tone[2]);
+            JpegVignette.apply(target, JpegVignette.read(prefs)[0]);
             File jpeg = new File(out, "result.jpg");
             try (OutputStream stream = new BufferedOutputStream(new FileOutputStream(jpeg), 1 << 20)) {
                 if (!target.compress(Bitmap.CompressFormat.JPEG, 95, stream)) throw new IOException("JPEG 编码失败");

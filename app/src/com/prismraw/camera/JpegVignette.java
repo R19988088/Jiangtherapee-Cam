@@ -33,7 +33,7 @@ final class JpegVignette {
 
         final int lutSize = 1024;
         int[] lut = new int[lutSize];
-        double strength = amount / 100.0 * 0.85;
+        double strength = amount / 100.0 * 0.55;
         double inner = 0.42 * 0.42;
         double outer = 1.42 * 1.42;
         for (int i = 0; i < lutSize; i++) {
