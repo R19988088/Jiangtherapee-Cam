@@ -200,3 +200,36 @@ RAW 不支持这条链（`BitmapFactory` 解不了 DNG），会明确提示改�
 
 结论：NPU 只占 40%，剩下 14 秒是解码、对齐、帧校验、50 MP 的 Java 调节与 140 MB DNG 写入。
 减少帧数或按需跳过 DNG，比继续压 NPU 更划算。
+
+## N7：DNG 开关与推理后端开关
+
+「偏好设置 → N7 连拍」新增两项：
+
+- **保留 N7 的 DNG**：默认关闭。关闭时 N7 只写 JPEG，不再起 DNG 打包进程。实测 24.06 秒 → 22.80 秒，
+  `dngFinalizeMs` 从 3.31 秒降到 0，`dngBytes` 为 0；少写 140 MB。
+- **N7 推理后端**：自动 / HTP / GPU / CPU 循环切换，重开应用生效。只改探测顺序，失败仍按原链回退。
+
+## 推理后端实测：HTP 仍是最快
+
+同一场景、8 帧、6144×8192、DNG 关闭：
+
+| 阶段 | HTP | LiteRT GPU |
+|---|---|---|
+| prior（48 次） | 9.97 | 10.97 |
+| frameCheck | 2.54 | 2.82 |
+| 对齐注册 | 3.17 | 2.91 |
+| JPEG | 3.36 | 2.24 |
+| 合计 | 22.80 | 22.86 |
+
+GPU 在 prior 上反而慢约 1 秒，说明这条图更适合 HTP 的定点/矩阵单元；后端选择不是提速杠杆。
+
+## prior 这 9.6 秒到底是什么
+
+单次 prior 的输入是 `stats`（320×320×16×18 个 float，约 118 MB）加 `aux`（9.8 MB），输出 `delta`（19.7 MB）；
+`libJCamN7LiteRt` 的 `transfer()` 每次 `LiteRtLockTensorBuffer` 后整块 `memcpy` 一次，48 个分块合计约
+6.6 GB 进出。按实测 200 ms/块折算约 690 MB/s，与 frameCheck（39 MB / 37 ms，约 1.0 GB/s）同量级，
+更像是被 HTP 张量搬运带宽限制，而不是算力打满。
+
+要真正压这一层，只能在原生侧把 `stats` 直接写进已锁定的 NPU 张量（省掉每块 138 MB 的 memcpy）。
+最小可行改法是重编 `libJCamN7LiteRt.so`（仅 `n7_litert.cpp`，231 行），但仓库里没有 LiteRT 的 C 头文件，
+`build_dev.py` 也没有 NDK 步骤，需要先补齐头文件与编译链，属于下一步工作。

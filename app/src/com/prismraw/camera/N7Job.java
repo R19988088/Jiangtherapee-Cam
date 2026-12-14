@@ -120,6 +120,7 @@ final class N7Job {
             }
             long previewStart = SystemClock.elapsedRealtime();
             SharedPreferences tonePrefs = context.getSharedPreferences("preferences", 0);
+            boolean keepDng = tonePrefs.getBoolean("n7Dng", false);
             int[] jpegTone = JpegTone.read(tonePrefs);
             int[] jpegDenoise = JpegDenoise.read(tonePrefs);
             int[] jpegVignette = JpegVignette.read(tonePrefs);
@@ -129,15 +130,17 @@ final class N7Job {
             JpegDenoise.apply(bitmap, jpegColorNr, jpegLumaNr);
             JpegTone.apply(bitmap, jpegContrast, jpegHighlights, jpegShadows);
             JpegVignette.apply(bitmap, jpegVignetteAmount);
-            writeDngPreview(job, bitmap, flip);
+            if (keepDng) writeDngPreview(job, bitmap, flip);
             long previewMs = SystemClock.elapsedRealtime() - previewStart;
             File encoded = new File(job, "encoded.jpg");
             File jpeg = new File(job, "result.jpg");
             long packStart = SystemClock.elapsedRealtime();
-            Process pack = worker.startDng(context.getApplicationContext(), job, batch, 2 * width, 2 * height, values);
+            Process pack = keepDng
+                ? worker.startDng(context.getApplicationContext(), job, batch, 2 * width, 2 * height, values)
+                : null;
             long packLaunchMs = SystemClock.elapsedRealtime() - packStart;
-            long jpegMs, dngWaitMs;
-            File dng;
+            long jpegMs, dngWaitMs = 0;
+            File dng = null;
             try {
                 long encodeStart = SystemClock.elapsedRealtime();
                 encodeJpeg(bitmap, encoded, 95);
@@ -148,23 +151,28 @@ final class N7Job {
                     JpegProfile.replace(in, out, FilmEngine.asset(context, "srgb.icc"));
                 }
                 jpegMs = previewMs + SystemClock.elapsedRealtime() - encodeStart;
-                long waitStart = SystemClock.elapsedRealtime();
-                dng = worker.finishDng(job, pack);
-                dngWaitMs = packLaunchMs + SystemClock.elapsedRealtime() - waitStart;
+                if (pack != null) {
+                    long waitStart = SystemClock.elapsedRealtime();
+                    dng = worker.finishDng(job, pack);
+                    dngWaitMs = packLaunchMs + SystemClock.elapsedRealtime() - waitStart;
+                }
             } finally {
                 stopProcess(pack);
             }
             long publishStart = SystemClock.elapsedRealtime();
             String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
             String name = "JCam_N7V5_" + stamp + "_" + jpegWidth + "x" + jpegHeight;
-            RawStore.Saved saved = RawStore.publishFiles(context, new File[]{jpeg, dng}, new String[]{name+".jpg", name+".dng"},
-                new JSONObject().put("capture", WEIGHTS));
+            RawStore.Saved saved = keepDng
+                ? RawStore.publishFiles(context, new File[]{jpeg, dng}, new String[]{name+".jpg", name+".dng"},
+                    new JSONObject().put("capture", WEIGHTS))
+                : RawStore.publishFiles(context, new File[]{jpeg}, new String[]{name+".jpg"},
+                    new JSONObject().put("capture", WEIGHTS));
             JSONObject metrics = new JSONObject().put("name", name).put("frames", batch.frames.length)
                 .put("inputWidth", width).put("inputHeight", height).put("width", jpegWidth).put("height", jpegHeight)
                 .put("referenceIso", batch.results[0].get(CaptureResult.SENSOR_SENSITIVITY))
                 .put("referenceExposureNs", batch.results[0].get(CaptureResult.SENSOR_EXPOSURE_TIME))
                 .put("inputMs", inputMs).put("acceleratorSetupMs", acceleratorMs).put("jpegMs", jpegMs)
-                .put("dngFinalizeMs", dngWaitMs).put("dngBytes", dng.length())
+                .put("dngFinalizeMs", dngWaitMs).put("dngBytes", dng == null ? 0 : dng.length()).put("keepDng", keepDng)
                 .put("previewExposureScale", batch.n7PreviewExposureScale)
                 .put("jpegContrast", jpegContrast).put("jpegHighlights", jpegHighlights)
                 .put("jpegShadows", jpegShadows).put("jpegColorNr", jpegColorNr)

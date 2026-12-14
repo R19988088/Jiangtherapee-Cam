@@ -90,13 +90,28 @@ final class N7Htp {
         String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : "";
         String platform = (Build.HARDWARE + " " + Build.BOARD + " " + soc).toLowerCase(Locale.ROOT);
         // The SoC only sets probe order. A device can continue on another backend after failure.
+        Backend[] order;
         if (platform.contains("mediatek") || platform.matches(".*\\bmt[0-9].*")) {
-            backends = new Backend[]{Backend.NPU, Backend.GPU, Backend.HTP, Backend.CPU};
+            order = new Backend[]{Backend.NPU, Backend.GPU, Backend.HTP, Backend.CPU};
         } else if (platform.contains("qcom") || platform.contains("qualcomm") || platform.contains("qti")) {
-            backends = new Backend[]{Backend.HTP, Backend.GPU, Backend.NPU, Backend.CPU};
+            order = new Backend[]{Backend.HTP, Backend.GPU, Backend.NPU, Backend.CPU};
         } else {
-            backends = new Backend[]{Backend.GPU, Backend.NPU, Backend.HTP, Backend.CPU};
+            order = new Backend[]{Backend.GPU, Backend.NPU, Backend.HTP, Backend.CPU};
         }
+        backends = reorder(order, context.getSharedPreferences("preferences", 0).getString("n7Backend", "auto"));
+    }
+
+    private static Backend[] reorder(Backend[] order, String forced) {
+        Backend first = null;
+        if ("htp".equals(forced)) first = Backend.HTP;
+        else if ("gpu".equals(forced)) first = Backend.GPU;
+        else if ("cpu".equals(forced)) first = Backend.CPU;
+        if (first == null) return order;
+        Backend[] result = new Backend[order.length];
+        result[0] = first;
+        int at = 1;
+        for (Backend backend : order) if (backend != first) result[at++] = backend;
+        return result;
     }
 
     static Job openJob(Context context, Consumer<Fallback> onFallback) throws Exception {
