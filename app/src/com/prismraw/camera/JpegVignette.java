@@ -51,22 +51,24 @@ final class JpegVignette {
             double ux = (x - cx) / rx;
             ux2[x] = ux * ux;
         }
-        int[] row = new int[width];
-        for (int y = 0; y < height; y++) {
-            double vy = (y - cy) / ry;
-            double vy2 = vy * vy;
-            bitmap.getPixels(row, 0, width, 0, y, width, 1);
-            for (int x = 0; x < width; x++) {
-                double d2 = ux2[x] + vy2;
-                int index = (int) (d2 * 0.5 * (lutSize - 1));
-                if (index >= lutSize) index = lutSize - 1;
-                int gain = lut[index];
-                int p = row[x];
-                int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
-                row[x] = 0xff000000 | (((r * gain) >> 8) << 16)
-                    | (((g * gain) >> 8) << 8) | ((b * gain) >> 8);
+        RowBands.runBands(bitmap, (from, to, previous, next) -> {
+            int[] row = new int[width];
+            for (int y = from; y < to; y++) {
+                double vy = (y - cy) / ry;
+                double vy2 = vy * vy;
+                bitmap.getPixels(row, 0, width, 0, y, width, 1);
+                for (int x = 0; x < width; x++) {
+                    double d2 = ux2[x] + vy2;
+                    int index = (int) (d2 * 0.5 * (lutSize - 1));
+                    if (index >= lutSize) index = lutSize - 1;
+                    int gain = lut[index];
+                    int p = row[x];
+                    int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+                    row[x] = 0xff000000 | (((r * gain) >> 8) << 16)
+                        | (((g * gain) >> 8) << 8) | ((b * gain) >> 8);
+                }
+                bitmap.setPixels(row, 0, width, 0, y, width, 1);
             }
-            bitmap.setPixels(row, 0, width, 0, y, width, 1);
-        }
+        });
     }
 }

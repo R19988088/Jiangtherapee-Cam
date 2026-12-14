@@ -48,19 +48,21 @@ final class JpegTone {
             t = Math.max(0, Math.min(1, t));
             delta[i] = (int) Math.round((t - v) * 255);
         }
-        int width = bitmap.getWidth(), height = bitmap.getHeight();
-        int[] row = new int[width];
-        for (int y = 0; y < height; y++) {
-            bitmap.getPixels(row, 0, width, 0, y, width, 1);
-            for (int x = 0; x < width; x++) {
-                int p = row[x], r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
-                int luma = (r * 54 + g * 183 + b * 19) >> 8;
-                int d = delta[luma];
-                r = clamp8(r + d); g = clamp8(g + d); b = clamp8(b + d);
-                row[x] = 0xff000000 | (r << 16) | (g << 8) | b;
+        final int width = bitmap.getWidth();
+        RowBands.runBands(bitmap, (from, to, previous, next) -> {
+            int[] row = new int[width];
+            for (int y = from; y < to; y++) {
+                bitmap.getPixels(row, 0, width, 0, y, width, 1);
+                for (int x = 0; x < width; x++) {
+                    int p = row[x], r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+                    int luma = (r * 54 + g * 183 + b * 19) >> 8;
+                    int d = delta[luma];
+                    r = clamp8(r + d); g = clamp8(g + d); b = clamp8(b + d);
+                    row[x] = 0xff000000 | (r << 16) | (g << 8) | b;
+                }
+                bitmap.setPixels(row, 0, width, 0, y, width, 1);
             }
-            bitmap.setPixels(row, 0, width, 0, y, width, 1);
-        }
+        });
     }
 
     private static int clamp8(int value) {
