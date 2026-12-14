@@ -34,7 +34,7 @@ public final class InstantService extends JobService {
     }
     static synchronized void enqueue(Context c,Uri source,String preset,JSONObject capture)throws Exception{
         if(busy(c))throw new IOException("一瞬正在处理，请稍后再试");
-        if(!preset.equals("high")&&!preset.equals("low"))throw new IOException("未知一瞬风格");
+        if(!preset.matches("(high|low)(-lut)?"))throw new IOException("未知一瞬风格");
         if(capture.length()>0){android.content.SharedPreferences saved=c.getSharedPreferences("instant-capture-tuning",0);android.content.SharedPreferences.Editor e=saved.edit();if(saved.getAll().size()>=128)e.clear();e.putString(source.toString(),capture.toString()).apply();}
         PersistableBundle data=new PersistableBundle();data.putString("source",source.toString());data.putString("preset",preset);
         data.putString("captureTuning",capture.toString());
@@ -104,6 +104,7 @@ public final class InstantService extends JobService {
             if(in==null)throw new IOException("无法打开原图");copy(in,dest);
         }
         double inputSeconds=(SystemClock.elapsedRealtime()-start)/1000.0;
+        if(preset.endsWith("-lut")){renderLut(input,out,preset,inputSeconds,start);return;}
         final InstantM9.Prepared m9;
         if(InstantM9.raw(input)){
             prefs(this).edit().putString("message","正在显影 RAW · 原片已保留").apply();
@@ -171,5 +172,36 @@ public final class InstantService extends JobService {
         prefs(this).edit().putString("state","passed").putString("result",result.toString()).putString("message",String.format(java.util.Locale.CHINA,"一瞬已保存 · %.1f 秒 · %s",seconds,engine)).apply();
         // Keep the small numerical receipt and native log, release decoded copies.
         input.delete();image.delete();new File(out,"input_srgb.png").delete();
+    }
+
+    /** 低配链：只做 17^3 LUT 查表，跳过三段推理，尺寸仍是 4096x3072。 */
+    private void renderLut(File input,File out,String preset,double inputSeconds,long start)throws Exception{
+        String base=preset.substring(0,preset.length()-4);
+        long renderStart=SystemClock.elapsedRealtime();
+        File image=LutInstant.render(this,input,out,base);
+        double renderSeconds=(SystemClock.elapsedRealtime()-renderStart)/1000.0;
+        long saveStart=SystemClock.elapsedRealtime();
+        ContentValues values=new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME,"JCam_Instant_"+System.currentTimeMillis()+".jpg");
+        values.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/JCam/");
+        values.put(MediaStore.Images.Media.IS_PENDING,1);Uri result=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+        if(result==null)throw new IOException("无法保存结果");boolean published=false;
+        try{try(InputStream in=new FileInputStream(image);OutputStream dest=getContentResolver().openOutputStream(result)){if(dest==null)throw new IOException("无法写入结果");copy(in,dest);}
+            values.clear();values.put(MediaStore.Images.Media.IS_PENDING,0);if(getContentResolver().update(result,values,null,null)!=1)throw new IOException("无法发布结果");published=true;
+        }finally{if(!published)getContentResolver().delete(result,null,null);}
+        double seconds=(SystemClock.elapsedRealtime()-start)/1000.0;
+        JSONObject receipt=new JSONObject().put("status","passed").put("engine","lut17").put("preset",base)
+            .put("inputSeconds",inputSeconds).put("render_seconds",renderSeconds)
+            .put("mediaSaveSeconds",(SystemClock.elapsedRealtime()-saveStart)/1000.0)
+            .put("width",LutInstant.WIDTH).put("height",LutInstant.HEIGHT)
+            .put("method","17^3 preview LUT, trilinear, no segmentation/style/colorfix");
+        RawStore.audit(this,"instant-last.json",receipt.put("sourceName",input.getName()).put("result",result.toString()).put("appWallSeconds",seconds));
+        try{JSONObject diag=new JSONObject().put("generatedAt",InstantDiag.stamp()).put("device",InstantDiag.device())
+            .put("engine","LUT").put("requestedBackend","lut17").put("automaticFallback","")
+            .put("inputSeconds",inputSeconds).put("totalSeconds",seconds).put("receipt",receipt);
+            InstantDiag.publish(this,"jcam-instant-"+InstantDiag.stamp()+".json",diag);}catch(Exception ignored){}
+        prefs(this).edit().putString("state","passed").putString("result",result.toString())
+            .putString("message",String.format(java.util.Locale.CHINA,"一瞬低配已保存 · %.1f 秒 · LUT",seconds)).apply();
+        input.delete();
     }
 }

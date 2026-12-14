@@ -176,6 +176,12 @@ final class N7Job {
             for (int i = 0; i < STAGES.length; i++) metrics.put(STAGES[i], values[i]);
             Log.i(TAG, metrics.toString());
             RawStore.audit(context, "n7-processing.json", metrics);
+            try {
+                JSONObject diag = new JSONObject(metrics.toString())
+                    .put("generatedAt", InstantDiag.stamp()).put("device", InstantDiag.device())
+                    .put("accelerator", htp.backend()).put("totalMs", SystemClock.elapsedRealtime() - started);
+                InstantDiag.publish(context, "jcam-n7-" + stamp + ".json", diag);
+            } catch (Exception ignored) {}
             return saved;
         } catch (OutOfMemoryError error) {
             throw new IOException("内存不足，无法完成 N7 全分辨率输出", error);
