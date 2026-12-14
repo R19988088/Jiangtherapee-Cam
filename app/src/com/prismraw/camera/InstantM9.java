@@ -43,13 +43,14 @@ final class InstantM9 {
   ProcessBuilder pb=new ProcessBuilder(lib+"/libjtlrunner.so","-BusS",chain+"/m9_mobile.py",input.getPath(),job.getPath(),chain.getPath(),config.getPath()).directory(job);
   Map<String,String> env=pb.environment();env.put("LD_LIBRARY_PATH",lib+":"+runtime+"/links");env.put("JTL_LIB",lib);env.put("PYTHONHOME",runtime.toString());env.put("PYTHONPATH",chain+":"+runtime+"/stdlib.zip:"+runtime+"/python:"+runtime+"/jtl");env.put("HOME",job.getPath());env.put("TMPDIR",job.getPath());env.put("OPENBLAS_NUM_THREADS","1");env.put("PYTHONIOENCODING","utf-8");
   double setupSeconds=(System.nanoTime()-start)/1e9;
-  File log=new File(job,"m9-front.log");pb.redirectErrorStream(true).redirectOutput(log);java.lang.Process p=pb.start();active=p;
+  File log=new File(job,"m9-front.log");pb.redirectErrorStream(true).redirectOutput(log);long frontStart=System.nanoTime();java.lang.Process p=pb.start();active=p;
   try{if(!p.waitFor(90,TimeUnit.SECONDS)){p.destroyForcibly();throw new IOException("RAW 前端超时，原片已保留");}if(p.exitValue()!=0){String text=new String(Files.readAllBytes(log.toPath()),StandardCharsets.UTF_8);android.util.Log.e("JCamM9",text);throw new IOException("RAW 前端未完成，原片已保留");}}
   catch(InterruptedException e){p.destroyForcibly();Thread.currentThread().interrupt();throw e;}finally{active=null;}
+  double frontSeconds=(System.nanoTime()-frontStart)/1e9;
   JSONObject receipt=new JSONObject(new String(Files.readAllBytes(new File(job,"front.json").toPath()),StandardCharsets.UTF_8));int w=receipt.getInt("width"),h=receipt.getInt("height");if(w<2||h<2||(long)w*h>32000000L)throw new IOException("RAW 画幅超出限制");
   Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);File rgb=new File(job,"front.rgb");try{loadRgb(rgb.toString(),b);}catch(Exception e){b.recycle();throw e;}finally{rgb.delete();}
   byte[] bytes=Files.readAllBytes(new File(job,"snapshot-lut.f32").toPath());if(bytes.length!=17*17*17*12){b.recycle();throw new IOException("Leica LUT size mismatch");}float[]cube=new float[17*17*17*3];ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(cube);float[] shading=new float[8];for(int i=0;i<8;i++)shading[i]=(float)receipt.getJSONArray("snapshotShading").getDouble(i);
-  receipt.put("setupSeconds",setupSeconds).put("prepareWallSeconds",(System.nanoTime()-start)/1e9);
+  receipt.put("setupSeconds",setupSeconds).put("prepareWallSeconds",(System.nanoTime()-start)/1e9).put("frontProcessSeconds",frontSeconds);
   return new Prepared(b,receipt,cube,shading);
  }
  static void attachProfile(Context c,File jpeg)throws Exception{

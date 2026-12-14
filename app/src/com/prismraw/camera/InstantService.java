@@ -121,6 +121,7 @@ public final class InstantService extends JobService {
                 if(stopped)throw new IOException("处理已中断");backend="tflite";
 
             }catch(Exception e){
+                try{JSONObject fail=new JSONObject().put("generatedAt",InstantDiag.stamp()).put("device",InstantDiag.device()).put("stage","instant-fast").put("error",e.toString()).put("requestedBackend",choice).put("inputSeconds",inputSeconds).put("rawFront",m9==null?JSONObject.NULL:m9.receipt);InstantDiag.publish(this,"jcam-instant-failed-"+InstantDiag.stamp()+".json",fail);}catch(Exception ignored){}
                 InstantGpuRuntime.cancel();InstantNpuRuntime.cancel();if(stopped||m9!=null)throw e;fallback=e.getClass().getSimpleName();backend="cpu";
                 for(String name:new String[]{"native.log","report.json","input_srgb.png","result.png","native-stages.json","result.jpg"}){File f=new File(out,name);if(f.exists()&&!f.delete())throw new IOException("无法准备重试");}clearInterruptedScratch(out);
             }
@@ -154,7 +155,20 @@ public final class InstantService extends JobService {
         android.util.Log.i("JCamInstant","Saved image: wall="+seconds+"s, input="+inputSeconds+"s, raw="+(m9==null?0:m9.receipt.optDouble("prepareWallSeconds"))+"s, render="+receipt.optDouble("render_seconds")+"s, finish="+receipt.optDouble("finish_seconds")+"s, save="+receipt.getDouble("mediaSaveSeconds")+"s");
         receipt.put("backend","app-uid-no-su").put("appUid",android.os.Process.myUid()).put("appWallSeconds",seconds).put("source",source.toString()).put("result",result.toString()).put("runtimeSha256",jpeg?InstantNpuRuntime.identity(this):InstantCpuRuntime.digest(this));
         RawStore.audit(this,"instant-last.json",receipt);
-        prefs(this).edit().putString("state","passed").putString("result",result.toString()).putString("message",String.format(java.util.Locale.CHINA,"一瞬已保存 · %.1f 秒",seconds)).apply();
+        String engine=backend.equals("cpu")?"CPU":(InstantBackend.qualcomm()?"NPU":"GPU");
+        try{
+            JSONObject diag=new JSONObject();
+            diag.put("generatedAt",InstantDiag.stamp()).put("device",InstantDiag.device())
+                .put("engine",engine).put("requestedBackend",choice).put("automaticFallback",fallback)
+                .put("inputSeconds",inputSeconds).put("totalSeconds",seconds)
+                .put("rawFront",m9==null?JSONObject.NULL:m9.receipt)
+                .put("receipt",receipt)
+                .put("npu",InstantNpuRuntime.cacheState(this));
+            File stages=new File(out,"native-stages.json");
+            if(stages.isFile())diag.put("npuStages",new JSONObject(new String(Files.readAllBytes(stages.toPath()),StandardCharsets.UTF_8)));
+            InstantDiag.publish(this,"jcam-instant-"+InstantDiag.stamp()+".json",diag);
+        }catch(Exception ignored){}
+        prefs(this).edit().putString("state","passed").putString("result",result.toString()).putString("message",String.format(java.util.Locale.CHINA,"一瞬已保存 · %.1f 秒 · %s",seconds,engine)).apply();
         // Keep the small numerical receipt and native log, release decoded copies.
         input.delete();image.delete();new File(out,"input_srgb.png").delete();
     }

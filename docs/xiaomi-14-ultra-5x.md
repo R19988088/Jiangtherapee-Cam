@@ -132,3 +132,31 @@ N7 是 JCam 自带的神经 RAW 管线（N7 V5，权重名 `N7-N20 Fast-steered 
 - `MainActivity` 在原有加速度计 `OrientationEventListener` 之外注册 `TYPE_GAME_ROTATION_VECTOR`（无则回退 `TYPE_ROTATION_VECTOR`）。当屏幕法线与重力夹角小于约 35°（`abs(R[2][2])>0.82`）时判定为平放，改用旋转矢量的 yaw 增量量化到 90°，叠加上一次非平放时的 `deviceDegrees`，因此桌面俯拍绕竖轴旋转后 DNG 的 EXIF orientation 会跟随实际方向。
 - 平放期间用 `flatNow` 门控，屏蔽 `OrientationEventListener` 的 `deviceDegrees` 回写，避免它用失效的加速度计角度覆盖 yaw 结果；离开平放状态后自动恢复。
 - `GalleryViewerActivity` 读取 `Settings.System.ACCELEROMETER_ROTATION`：系统旋转锁定关闭时用 `SCREEN_ORIENTATION_USER` 跟随传感器；锁定开启时用 `SCREEN_ORIENTATION_LOCKED` 固定当前方向，不再自行旋转。
+## 一瞬处理的分段诊断
+
+- 每次成功的一瞬处理落一份 `Download/JCam/jcam-instant-<时间戳>.json`，快速通道失败时落 `jcam-instant-failed-*`。
+  内容包含设备、引擎（NPU/GPU/CPU）、请求后端、自动回落原因、各阶段秒数、NPU 模型缓存状态，以及
+  `native-stages.json`（分割/风格/Colorfix 推理秒数、每块 Colorfix 的最小/中位/最大耗时）。
+- 成片提示也带引擎：`一瞬已保存 · 2.7 秒 · NPU`，不再需要猜当前跑在哪。
+- NPU 空闲回收从 120 秒放宽到 600 秒，连续调片不用每次重付模型加载。
+
+实测（SM8650，sdk 37，1309×1080 JPG，high 预设，模型已缓存）：
+
+| 阶段 | 秒 | 占比 |
+| --- | --- | --- |
+| 读入 | 0.012 | 0.4% |
+| 解码+缩放+补边 | 0.220 | 8% |
+| 分割推理 | 0.002 | 0.1% |
+| 风格推理 | 0.141 | 5% |
+| Colorfix 48 块 | 1.510 | 57% |
+| 原生搬运+JPEG | 0.634 | 24% |
+| 片尾 LUT | 0.069 | 3% |
+| 存盘 | 0.059 | 2% |
+| 合计 | 2.667 | |
+
+- Colorfix 每块 544×544，中位 31.4 ms（最小 29.8、最大 37.1），48 块几乎完全串行，且耗时分布极窄，
+  说明是每块固定的图执行开销加上模型本身，不是 CPU 在算。
+- 三个推理全部走 `htp`，`automaticFallback` 为空，`modelsReused=true`：NPU 已经是主力。
+- 剩下的 CPU 部分是原生桥的 544×544 输入拼装/回贴与 JPEG 编码（约 13 ms/块），
+  以及解码缩放；前者在 `libPortableNpuBridge.so` 里，Java 层改不动。
+- 输出分辨率固定 4096×3072，与实际输入大小无关，所以小块图也要付满 48 块的成本。

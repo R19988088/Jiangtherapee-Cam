@@ -45,12 +45,13 @@ final class InstantNpuRuntime {
   if(color==null){color(c);colorIn=buffer(544*544*8);colorOut=buffer(544*544*3);styleIn=buffer(280*216*64);styleOut=buffer(1120*864*3);}
   int i=preset.equals("low")?1:0;if(styles[i]==null)style(c,preset,i);return reused;
  }
+ static JSONObject cacheState(Context c){JSONObject o=new JSONObject();try{o.put("htpLoaded",segmentation!=null||color!=null||styles[0]!=null||styles[1]!=null).put("segmentCached",hasBinaryCache(c,"segment")).put("colorCached",hasBinaryCache(c,"colorfix")).put("highCached",hasBinaryCache(c,"high")).put("lowCached",hasBinaryCache(c,"low")).put("qualcomm",InstantBackend.qualcomm());}catch(Exception ignored){}return o;}
  static boolean ready(String preset){return !warming&&segmentation!=null&&color!=null&&styles[preset.equals("low")?1:0]!=null;}
  static synchronized void warm(Context context,String preset){if(!InstantBackend.qualcomm()||InstantBackend.requested(context).equals("cpu")||warming)return;warming=true;Context c=context.getApplicationContext();queue.execute(()->{long start=System.nanoTime();try{ensure(c,preset);armIdle();}catch(Throwable e){close();android.util.Log.w("JCamNpu","Warmup failed",e);}finally{warming=false;try{RawStore.audit(c,"instant-npu-prepare.json",new JSONObject().put("seconds",(System.nanoTime()-start)/1e9).put("ready",styles[preset.equals("low")?1:0]!=null));}catch(Exception ignored){}}});}
  static void cancel(){epoch++;}
  private static void check(long expected)throws IOException{if(epoch!=expected||Thread.currentThread().isInterrupted())throw new IOException("处理已中断");}
  private static void close(){for(InstantPortableModel model:portable.values())model.close();portable.clear();for(int i=0;i<2;i++){if(styles[i]!=null)styles[i].close();styles[i]=null;if(styleDelegate[i]!=null)styleDelegate[i].close();styleDelegate[i]=null;}if(color!=null)color.close();color=null;if(colorDelegate!=null)colorDelegate.close();colorDelegate=null;if(segmentation!=null)segmentation.close();segmentation=null;if(segmentDelegate!=null)segmentDelegate.close();segmentDelegate=null;segmentIn=segmentOut=null;styleIn=styleOut=colorIn=colorOut=null;}
- private static void armIdle(){if(idle!=null)idle.cancel(false);idle=queue.schedule(InstantNpuRuntime::close,120,TimeUnit.SECONDS);}
+ private static void armIdle(){if(idle!=null)idle.cancel(false);idle=queue.schedule(InstantNpuRuntime::close,600,TimeUnit.SECONDS);}
  private static boolean ensurePortable(Context c, boolean cpuOnly) throws Exception {
   if (segmentIn != null && !portable.isEmpty() && portableCpuOnly == cpuOnly) return true;
   close();
@@ -128,10 +129,13 @@ final class InstantNpuRuntime {
     String styleBackend=infer(c,preset,styles[preset.equals("low")?1:0],styleIn,styleOut,portableBackend);
     double styleSeconds=(System.nanoTime()-t)/1e9;PortableNpuNative.style(job,styleOut);double cfSeconds=0;
     Set<String> colorBackends=new LinkedHashSet<>();
-    for(int tile=0;tile<48;tile++){check(expected);PortableNpuNative.tileInput(job,tile,colorIn);t=System.nanoTime();colorBackends.add(infer(c,"colorfix",color,colorIn,colorOut,portableBackend));cfSeconds+=(System.nanoTime()-t)/1e9;PortableNpuNative.tileOutput(job,tile,colorOut);}
+    double[] tileMs=new double[48];
+    for(int tile=0;tile<48;tile++){check(expected);PortableNpuNative.tileInput(job,tile,colorIn);t=System.nanoTime();colorBackends.add(infer(c,"colorfix",color,colorIn,colorOut,portableBackend));double tileWall=(System.nanoTime()-t)/1e6;tileMs[tile]=tileWall;cfSeconds+=tileWall/1e3;PortableNpuNative.tileOutput(job,tile,colorOut);}
     check(expected);Bitmap result=Bitmap.createBitmap(4096,3072,Bitmap.Config.ARGB_8888);PortableNpuNative.finishBitmap(job,result);JSONObject stats=new JSONObject(PortableNpuNative.stats(job));stats.put("segmentationSeconds",segSeconds).put("segmentationModel","mediapipe-selfie-standard").put("styleSeconds",styleSeconds).put("colorfixInferenceSeconds",cfSeconds).put("pipelineSeconds",(System.nanoTime()-begin)/1e9).put("setupSeconds",setupSeconds).put("modelsReused",reused).put("maskRetained",true);
     stats.put("segmentationBackend",segmentBackend).put("styleBackend",styleBackend)
         .put("colorfixBackends",new org.json.JSONArray(colorBackends));
+    double[] sortedTiles=tileMs.clone();java.util.Arrays.sort(sortedTiles);
+    stats.put("colorfixTiles",48).put("colorfixTileMinMs",sortedTiles[0]).put("colorfixTileMedianMs",sortedTiles[24]).put("colorfixTileMaxMs",sortedTiles[47]).put("colorfixTileFirstMs",tileMs[0]).put("colorfixTileSecondMs",tileMs[1]).put("idleCloseSeconds",600);
     android.util.Log.i("JCamInstant","48 tiles completed: "+stats);
     Files.write(new File(log.getParentFile(),"native-stages.json").toPath(),stats.toString(2).getBytes(StandardCharsets.UTF_8));Files.write(log.toPath(),(PortableNpuNative.identity()+"\nNPU_PIPELINE_COMPLETE tiles=48 segmentation="+segmentBackend+" style="+styleBackend+" colorfix="+colorBackends+"\n"+stats.toString()+"\n").getBytes(StandardCharsets.UTF_8));check(expected);return result;
    }finally{if(job!=0)PortableNpuNative.release(job);}
